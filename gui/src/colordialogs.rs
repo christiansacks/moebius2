@@ -77,10 +77,12 @@ impl ColorPicker {
                 if let Some(i) = hover {
                     if resp.clicked_by(egui::PointerButton::Primary) && !ctrl {
                         ed.set_extended_fg(i as u32);
+                        self.tc_fg = [pal[i].r, pal[i].g, pal[i].b];
                     } else if resp.clicked_by(egui::PointerButton::Secondary)
                         || (resp.clicked() && ctrl)
                     {
                         ed.set_extended_bg(i as u32);
+                        self.tc_bg = [pal[i].r, pal[i].g, pal[i].b];
                     }
                     let c = pal[i];
                     ui.label(format!("#{i}  rgb({},{},{})", c.r, c.g, c.b));

@@ -22,6 +22,7 @@ pub struct Prefs {
     pub default_fkeys: usize,
     pub server: String,
     pub last_dir: String,
+    pub recent_files: Vec<String>,
 }
 
 impl Default for Prefs {
@@ -42,6 +43,7 @@ impl Default for Prefs {
             default_fkeys: 5,
             server: "localhost".into(),
             last_dir: String::new(),
+            recent_files: Vec::new(),
         }
     }
 }
@@ -85,6 +87,12 @@ impl Prefs {
         b("unsaved_changes", &mut p.unsaved_changes);
         b("use_pixel_aliasing", &mut p.use_pixel_aliasing);
         b("smallscale_guide", &mut p.smallscale_guide);
+        if let Some(list) = v.get("recent_files").and_then(Value::as_array) {
+            p.recent_files = list
+                .iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect();
+        }
         if let Some(n) = v.get("new_document_rows").and_then(Value::as_f64) {
             p.new_document_rows = (n as usize).clamp(1, 100_000);
         }
@@ -144,6 +152,15 @@ impl Prefs {
                 Value::Num(self.default_fkeys as f64),
             ),
         ];
+        o.push((
+            "recent_files".into(),
+            Value::Arr(
+                self.recent_files
+                    .iter()
+                    .map(|f| Value::Str(f.clone()))
+                    .collect(),
+            ),
+        ));
         if let Some(sets) = &self.fkeys {
             let rows = sets
                 .iter()

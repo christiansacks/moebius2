@@ -220,7 +220,6 @@ impl App {
 
     pub(crate) fn handle_path(&mut self, kind: PathKind, path: &str) {
         match kind {
-            PathKind::Open => return self.open_path(path),
             PathKind::ReferenceImage => return self.load_reference(path),
             PathKind::ImportSelection => {
                 match crate::load_document(path) {
@@ -309,7 +308,6 @@ impl App {
     ) {
         let (title, start) = (
             match kind {
-                PathKind::Open => "Open",
                 PathKind::SaveAs => "Save As",
                 PathKind::SaveWithoutSauce => "Save Without SAUCE Info",
                 PathKind::ExportPng => "Export As PNG",
@@ -356,9 +354,22 @@ impl App {
 
     pub(crate) fn proceed(&mut self, pending: Pending) {
         match pending {
-            Pending::Quit => self.allow_close = true,
+            Pending::Quit => {
+                self.allow_close = true;
+                self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
             Pending::New => self.new_document(),
-            Pending::Open => self.browse(PathKind::Open, false, OPEN_EXTS, "", ""),
+            Pending::Open => {
+                let start = self
+                    .path
+                    .as_deref()
+                    .and_then(|p| Path::new(p).parent())
+                    .map(|d| d.display().to_string())
+                    .unwrap_or_else(|| self.prefs.last_dir.clone());
+                let p =
+                    crate::filepicker::FilePicker::new(&self.ctx, &start, &self.prefs.recent_files);
+                self.dialog = Dialog::Picker(Box::new(p));
+            }
         }
     }
 

@@ -13,3 +13,4 @@ libtextmode/tests/fixtures/** -text
 libtextmode/tests/icy/** -text
 libtextmode/tests/anim/** -text
 server/tests/oracle/** -text
+gui/assets/** -text

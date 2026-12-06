@@ -28,5 +28,6 @@ pub mod render;
 pub mod sauce;
 pub mod tdf;
 pub mod xbin;
+pub mod zip;
 pub mod zlib;
 pub mod zstd;

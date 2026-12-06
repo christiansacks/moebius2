@@ -6,6 +6,7 @@ mod animation;
 mod chargrid;
 mod colordialogs;
 mod filebrowser;
+mod filepicker;
 mod font_menu;
 mod fontpicker;
 mod input;
@@ -92,7 +93,6 @@ type Deferred = Box<dyn FnOnce(&mut App)>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PathKind {
-    Open,
     SaveAs,
     SaveWithoutSauce,
     ExportPng,
@@ -119,6 +119,7 @@ pub(crate) enum Pending {
 pub(crate) enum Dialog {
     None,
     File(PathKind, Box<filebrowser::FileBrowser>),
+    Picker(Box<filepicker::FilePicker>),
     Prefs(Box<prefsdialog::PrefsDialog>),
     SelectAttribute,
     CharPick(CharTarget, Box<chargrid::CharGrid>),
@@ -195,6 +196,23 @@ struct App {
     scroll: Vec2,
     view_size: Vec2,
     pending_scroll: Option<Vec2>,
+}
+
+/// The colour to show for the current fg or bg: a 256 / true colour when one is set.
+fn ext_color(c: &moebius2_editor::Colors, fg: bool, plain: Color32) -> Color32 {
+    let (rgb, idx) = if fg {
+        (c.fg_rgb, c.fg_idx)
+    } else {
+        (c.bg_rgb, c.bg_idx)
+    };
+    if let Some(r) = rgb {
+        Color32::from_rgb(r.r, r.g, r.b)
+    } else if let Some(i) = idx {
+        let r = libtextmode::palette::palette_256()[(i as usize).min(255)];
+        Color32::from_rgb(r.r, r.g, r.b)
+    } else {
+        plain
+    }
 }
 
 pub(crate) fn color_image(img: &png::Image) -> ColorImage {
@@ -281,8 +299,12 @@ fn make_editor(doc: Document, prefs: &prefs::Prefs, like: Option<&Editor>) -> Ed
 }
 
 fn load_document(path: &str) -> Result<Document, String> {
+    load_document_cols(path, None)
+}
+
+fn load_document_cols(path: &str, columns: Option<usize>) -> Result<Document, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    formats::read(&bytes, Format::from_path(Path::new(path)), None).map_err(|e| e.to_string())
+    formats::read(&bytes, Format::from_path(Path::new(path)), columns).map_err(|e| e.to_string())
 }
 
 fn doc_hash(doc: &Document) -> u64 {
@@ -527,6 +549,26 @@ impl App {
         self.saved_hash = self.hash;
     }
 
+    fn open_picked(&mut self, path: &Path, columns: Option<usize>, temp: bool) {
+        let p = path.display().to_string();
+        match load_document_cols(&p, columns) {
+            Ok(doc) => {
+                self.replace_document(doc, if temp { None } else { Some(p.clone()) });
+                if !temp {
+                    self.prefs.recent_files.retain(|f| *f != p);
+                    self.prefs.recent_files.insert(0, p.clone());
+                    self.prefs.recent_files.truncate(30);
+                    self.prefs.last_dir = path
+                        .parent()
+                        .map(|d| d.display().to_string())
+                        .unwrap_or_default();
+                    self.prefs.save();
+                }
+            }
+            Err(e) => self.dialog = Dialog::Message(format!("Could not open {p}: {e}")),
+        }
+    }
+
     fn open_path(&mut self, path: &str) {
         match load_document(path) {
             Ok(doc) => {
@@ -599,12 +641,12 @@ impl App {
         p.rect_filled(
             Rect::from_min_size(rect.min + Vec2::new(18.0, 20.0), Vec2::splat(24.0)),
             0.0,
-            self.palette[bg],
+            ext_color(&self.ed.colors, false, self.palette[bg]),
         );
         p.rect_filled(
             Rect::from_min_size(rect.min + Vec2::new(4.0, 4.0), Vec2::splat(24.0)),
             0.0,
-            self.palette[fg],
+            ext_color(&self.ed.colors, true, self.palette[fg]),
         );
         for r in 0..8usize {
             ui.horizontal(|ui| {
@@ -1193,6 +1235,18 @@ impl App {
                     None => {}
                 }
             }
+            Dialog::Picker(p) => match p.show(ctx) {
+                Some(filepicker::Outcome::Open {
+                    path,
+                    columns,
+                    temp,
+                }) => {
+                    action = Some(Box::new(move |a| a.open_picked(&path, columns, temp)));
+                    close = true;
+                }
+                Some(filepicker::Outcome::Cancel) => close = true,
+                None => {}
+            },
             Dialog::Prefs(dlg) => match dlg.show(ctx) {
                 Some(prefsdialog::Result::Save(p)) => {
                     action = Some(Box::new(move |a| a.apply_prefs(*p)));
