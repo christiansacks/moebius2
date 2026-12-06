@@ -3,16 +3,18 @@
 //! Layout, sizes and colours follow `app/css/document.css` and `global.css`.
 
 mod animation;
+mod font_menu;
 mod fontpicker;
 mod input;
 mod layers;
+mod menus;
 mod prefs;
 
 use eframe::egui::{
     self, Align, Color32, ColorImage, FontData, FontDefinitions, FontFamily, FontId, Layout, Pos2,
     Rect, RichText, Sense, Stroke, TextureHandle, TextureOptions, Vec2,
 };
-use libtextmode::document::{Block, Document, EncodeOptions, PaletteKind, BLANK};
+use libtextmode::document::{Block, Document, PaletteKind, BLANK};
 use libtextmode::formats::{self, Format};
 use libtextmode::json::Value;
 use libtextmode::{png, render};
@@ -92,10 +94,31 @@ const MODES: [(Mode, &str); 6] = [
 
 type Deferred = Box<dyn FnOnce(&mut App)>;
 
-enum Dialog {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PathKind {
+    Open,
+    SaveAs,
+    SaveWithoutSauce,
+    ExportPng,
+    ExportApng,
+    ExportUtf8,
+}
+
+pub(crate) enum Dialog {
     None,
-    Open(String),
-    SaveAs(String),
+    Path(PathKind, String),
+    Sauce {
+        title: String,
+        author: String,
+        group: String,
+        comments: String,
+    },
+    CanvasSize {
+        columns: usize,
+        rows: usize,
+    },
+    About,
+    Cheatsheet,
     Connect {
         server: String,
         nick: String,
@@ -118,6 +141,14 @@ struct App {
     picker: fontpicker::FontPicker,
     layers: layers::LayersState,
     anim: animation::AnimationState,
+    pub(crate) quit: bool,
+    pub(crate) show_status: bool,
+    pub(crate) show_toolbar: bool,
+    pub(crate) show_preview: bool,
+    pub(crate) show_layers: bool,
+    pub(crate) show_chat: bool,
+    pub(crate) guides: [bool; 4],
+    pub(crate) grid: Option<i64>,
     sample_tex: TextureHandle,
     prefs: prefs::Prefs,
     palette: [Color32; 16],
@@ -299,6 +330,14 @@ impl App {
             picker: fontpicker::FontPicker::new(&prefs.tdf_dir),
             layers: layers::LayersState::default(),
             anim: animation::AnimationState::default(),
+            quit: false,
+            show_status: true,
+            show_toolbar: true,
+            show_preview: true,
+            show_layers: true,
+            show_chat: true,
+            guides: [false; 4],
+            grid: None,
             sample_tex: tex("sample"),
             prefs,
             ed,
@@ -404,20 +443,6 @@ impl App {
         }
     }
 
-    fn save_path(&mut self, path: &str) {
-        let options = EncodeOptions {
-            date: formats::today(),
-            ..Default::default()
-        };
-        let result = formats::write(&self.ed.doc, Format::from_path(Path::new(path)), &options)
-            .map_err(|e| e.to_string())
-            .and_then(|bytes| std::fs::write(path, bytes).map_err(|e| e.to_string()));
-        match result {
-            Ok(()) => self.path = Some(path.to_string()),
-            Err(e) => self.dialog = Dialog::Message(format!("Could not save {path}: {e}")),
-        }
-    }
-
     /// Run the collaboration client for one turn and turn its notifications into chat lines.
     fn pump_network(&mut self) {
         let now = self.start.elapsed().as_millis() as u64;
@@ -458,148 +483,6 @@ impl App {
                 _ => {}
             }
         }
-    }
-
-    fn menu_bar(&mut self, ui: &mut egui::Ui) {
-        egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("File", |ui| {
-                if ui.button("Open…").clicked() {
-                    self.dialog = Dialog::Open(self.path.clone().unwrap_or_default());
-                    ui.close();
-                }
-                if ui.button("Save").clicked() {
-                    match self.path.clone() {
-                        Some(p) => self.save_path(&p),
-                        None => self.dialog = Dialog::SaveAs(String::new()),
-                    }
-                    ui.close();
-                }
-                if ui.button("Save As…").clicked() {
-                    self.dialog = Dialog::SaveAs(self.path.clone().unwrap_or_default());
-                    ui.close();
-                }
-                ui.separator();
-                if ui.button("Quit").clicked() {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-            });
-            ui.menu_button("Edit", |ui| {
-                if ui
-                    .add_enabled(self.ed.can_undo(), egui::Button::new("Undo"))
-                    .clicked()
-                {
-                    self.ed.undo();
-                    ui.close();
-                }
-                if ui
-                    .add_enabled(self.ed.can_redo(), egui::Button::new("Redo"))
-                    .clicked()
-                {
-                    self.ed.redo();
-                    ui.close();
-                }
-                ui.separator();
-                if ui.button("Cut").clicked() {
-                    self.ed.cut();
-                    ui.close();
-                }
-                if ui.button("Copy").clicked() {
-                    self.ed.copy();
-                    ui.close();
-                }
-                if ui.button("Paste").clicked() {
-                    if let Some(c) = self.ed.clipboard.clone() {
-                        self.ed.paste(&c);
-                    }
-                    ui.close();
-                }
-                if ui.button("Select All").clicked() {
-                    self.ed.select_all();
-                    ui.close();
-                }
-            });
-            ui.menu_button("Selection", |ui| {
-                if ui.button("Flip Horizontal").clicked() {
-                    self.ed.op_flip_x();
-                    ui.close();
-                }
-                if ui.button("Flip Vertical").clicked() {
-                    self.ed.op_flip_y();
-                    ui.close();
-                }
-                if ui.button("Rotate").clicked() {
-                    self.ed.op_rotate();
-                    ui.close();
-                }
-            });
-            ui.menu_button("Layer", |ui| {
-                let n = self.ed.layer_count();
-                let active = self.ed.active_layer as i64;
-                if ui.button("New Layer").clicked() {
-                    self.ed.ensure_layers();
-                    self.ed.add_layer(None);
-                    ui.close();
-                }
-                if ui.button("Duplicate Layer").clicked() {
-                    self.ed.duplicate_layer();
-                    ui.close();
-                }
-                if ui
-                    .add_enabled(active > 0, egui::Button::new("Merge Down"))
-                    .clicked()
-                {
-                    self.ed.merge_layer_down(active);
-                    ui.close();
-                }
-                if ui
-                    .add_enabled(n > 1, egui::Button::new("Flatten All Layers"))
-                    .clicked()
-                {
-                    self.ed.merge_all_layers();
-                    ui.close();
-                }
-                if ui
-                    .add_enabled(n > 1, egui::Button::new("Delete Layer"))
-                    .clicked()
-                {
-                    self.ed.delete_layer(active);
-                    ui.close();
-                }
-                ui.separator();
-                let mut anim = self.ed.doc.animation.is_some();
-                if ui.checkbox(&mut anim, "Animation Mode").changed() {
-                    if anim {
-                        self.ed.enable_animation_mode();
-                    } else {
-                        self.anim.stop();
-                        self.ed.disable_animation_mode();
-                    }
-                    ui.close();
-                }
-            });
-            ui.menu_button("View", |ui| {
-                if ui.button("Zoom In").clicked() {
-                    self.zoom = (self.zoom * 1.25).min(8.0);
-                }
-                if ui.button("Zoom Out").clicked() {
-                    self.zoom = (self.zoom / 1.25).max(0.25);
-                }
-                if ui.button("Actual Size").clicked() {
-                    self.zoom = 1.0;
-                }
-            });
-            ui.menu_button("Network", |ui| {
-                if ui.button("Connect to Server…").clicked() {
-                    self.dialog = Dialog::Connect {
-                        server: "localhost".into(),
-                        nick: String::new(),
-                        group: String::new(),
-                        pass: String::new(),
-                    };
-                    ui.close();
-                }
-            });
-        });
     }
 
     /// 48 px sidebar: colour swatch, 2x8 palette, tool column.
@@ -1160,13 +1043,18 @@ impl App {
         let mut close = false;
         match &mut self.dialog {
             Dialog::None => return,
-            Dialog::Open(_) | Dialog::SaveAs(_) => {
-                let saving = matches!(self.dialog, Dialog::SaveAs(_));
-                let (Dialog::Open(path) | Dialog::SaveAs(path)) = &mut self.dialog else {
-                    return;
+            Dialog::Path(kind, path) => {
+                let kind = *kind;
+                let title = match kind {
+                    PathKind::Open => "Open",
+                    PathKind::SaveAs => "Save As",
+                    PathKind::SaveWithoutSauce => "Save Without Sauce Info",
+                    PathKind::ExportPng => "Export As PNG",
+                    PathKind::ExportApng => "Export As Animated PNG",
+                    PathKind::ExportUtf8 => "Export As UTF-8",
                 };
                 let mut go = false;
-                egui::Window::new(if saving { "Save As" } else { "Open" })
+                egui::Window::new(title)
                     .collapsible(false)
                     .resizable(false)
                     .show(ctx, |ui| {
@@ -1174,7 +1062,12 @@ impl App {
                         let r = ui.add(egui::TextEdit::singleline(path).desired_width(360.0));
                         r.request_focus();
                         ui.horizontal(|ui| {
-                            if ui.button(if saving { "Save" } else { "Open" }).clicked()
+                            let label = if kind == PathKind::Open {
+                                "Open"
+                            } else {
+                                "Save"
+                            };
+                            if ui.button(label).clicked()
                                 || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
                             {
                                 go = true;
@@ -1186,15 +1079,112 @@ impl App {
                     });
                 if go {
                     let p = path.clone();
-                    action = Some(Box::new(move |a| {
-                        if saving {
-                            a.save_path(&p)
-                        } else {
-                            a.open_path(&p)
-                        }
-                    }));
+                    action = Some(Box::new(move |a| a.handle_path(kind, &p)));
                     close = true;
                 }
+            }
+            Dialog::Sauce {
+                title,
+                author,
+                group,
+                comments,
+            } => {
+                let mut go = false;
+                egui::Window::new("Edit SAUCE Info")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        egui::Grid::new("sauce").num_columns(2).show(ui, |ui| {
+                            ui.label("Title");
+                            ui.add(egui::TextEdit::singleline(title).char_limit(35));
+                            ui.end_row();
+                            ui.label("Author");
+                            ui.add(egui::TextEdit::singleline(author).char_limit(20));
+                            ui.end_row();
+                            ui.label("Group");
+                            ui.add(egui::TextEdit::singleline(group).char_limit(20));
+                            ui.end_row();
+                            ui.label("Comments");
+                            ui.add(egui::TextEdit::multiline(comments).desired_rows(5));
+                            ui.end_row();
+                        });
+                        ui.horizontal(|ui| {
+                            if ui.button("OK").clicked() {
+                                go = true;
+                            }
+                            if ui.button("Cancel").clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+                if go {
+                    let (t, a_, g, c) = (
+                        title.clone(),
+                        author.clone(),
+                        group.clone(),
+                        comments.clone(),
+                    );
+                    action = Some(Box::new(move |a| a.ed.set_sauce(&t, &a_, &g, &c)));
+                    close = true;
+                }
+            }
+            Dialog::CanvasSize { columns, rows } => {
+                let mut go = false;
+                egui::Window::new("Set Canvas Size")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        egui::Grid::new("canvas").num_columns(2).show(ui, |ui| {
+                            ui.label("Columns");
+                            ui.add(egui::DragValue::new(columns).range(1..=1000));
+                            ui.end_row();
+                            ui.label("Rows");
+                            ui.add(egui::DragValue::new(rows).range(1..=100000));
+                            ui.end_row();
+                        });
+                        ui.horizontal(|ui| {
+                            if ui.button("OK").clicked() {
+                                go = true;
+                            }
+                            if ui.button("Cancel").clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+                if go {
+                    let (c, r) = (*columns, *rows);
+                    action = Some(Box::new(move |a| a.ed.resize(c, r)));
+                    close = true;
+                }
+            }
+            Dialog::About => {
+                egui::Window::new("About Moebius²")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.label("Moebius² — ANSI and ASCII art editor");
+                        ui.label(RichText::new("Rust edition (work in progress)").color(TEXT_DIM));
+                        if ui.button("OK").clicked() {
+                            close = true;
+                        }
+                    });
+            }
+            Dialog::Cheatsheet => {
+                egui::Window::new("Cheatsheet")
+                    .collapsible(false)
+                    .default_width(420.0)
+                    .show(ctx, |ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height(360.0)
+                            .show(ui, |ui| {
+                                for line in menus::CHEATSHEET {
+                                    ui.label(*line);
+                                }
+                            });
+                        if ui.button("OK").clicked() {
+                            close = true;
+                        }
+                    });
             }
             Dialog::Connect {
                 server,
@@ -1284,6 +1274,10 @@ impl eframe::App for App {
             ctx.request_repaint_after(wait);
         }
         self.refresh();
+        self.run_shortcuts(&ctx);
+        if self.quit {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         let flat = |c: Color32| {
             egui::Frame::new()
                 .fill(c)
@@ -1296,26 +1290,32 @@ impl eframe::App for App {
                     .inner_margin(2.0),
             )
             .show(root, |ui| self.menu_bar(ui));
-        egui::Panel::bottom("status")
-            .exact_size(STATUSBAR)
-            .frame(flat(DARK_MID))
-            .show(root, |ui| self.status_bar(ui));
-        egui::Panel::bottom("chat")
-            .resizable(true)
-            .default_size(110.0)
-            .size_range(60.0..=400.0)
-            .frame(flat(DARK_MID).inner_margin(4.0))
-            .show(root, |ui| self.chat(ui));
+        if self.show_status {
+            egui::Panel::bottom("status")
+                .exact_size(STATUSBAR)
+                .frame(flat(DARK_MID))
+                .show(root, |ui| self.status_bar(ui));
+        }
+        if self.show_chat {
+            egui::Panel::bottom("chat")
+                .resizable(true)
+                .default_size(110.0)
+                .size_range(60.0..=400.0)
+                .frame(flat(DARK_MID).inner_margin(4.0))
+                .show(root, |ui| self.chat(ui));
+        }
         egui::Panel::left("sidebar")
             .exact_size(SIDEBAR)
             .resizable(false)
             .frame(flat(DARK_MID).inner_margin(0.0))
             .show(root, |ui| self.sidebar(ui));
-        egui::Panel::right("right")
-            .exact_size(PREVIEW)
-            .resizable(false)
-            .frame(flat(DARK_MID).inner_margin(6.0))
-            .show(root, |ui| self.right_panel(ui));
+        if self.show_preview {
+            egui::Panel::right("right")
+                .exact_size(PREVIEW)
+                .resizable(false)
+                .frame(flat(DARK_MID).inner_margin(6.0))
+                .show(root, |ui| self.right_panel(ui));
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(DARK_VIEW))
             .show(root, |ui| {
@@ -1326,10 +1326,12 @@ impl eframe::App for App {
                         .frame(egui::Frame::new().fill(DARK_MID).inner_margin(4.0))
                         .show(ui, |ui| animation::show(ui, &mut self.ed, &mut self.anim));
                 }
-                egui::Panel::top("fkeys")
-                    .exact_size(TOOLBAR)
-                    .frame(egui::Frame::new())
-                    .show(ui, |ui| self.fkey_bar(ui));
+                if self.show_toolbar {
+                    egui::Panel::top("fkeys")
+                        .exact_size(TOOLBAR)
+                        .frame(egui::Frame::new())
+                        .show(ui, |ui| self.fkey_bar(ui));
+                }
                 self.canvas_area(ui);
             });
         if let Some(dir) = self.picker.show(&ctx, &mut self.ed) {

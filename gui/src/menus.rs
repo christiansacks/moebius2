@@ -1,0 +1,750 @@
+//! The menu bar, keyboard accelerators and the commands behind them (legacy `menu.js`).
+
+use crate::font_menu::FONT_MENU;
+use crate::{App, Dialog, PathKind, DEFAULT_FKEYS};
+use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
+use libtextmode::document::{Document, EncodeOptions};
+use libtextmode::formats::{self, Format};
+use moebius2_editor::{Colors, CursorMode, LineCommand, ScrollDir};
+use std::path::Path;
+
+pub const CHEATSHEET: &[&str] = &[
+    "Keyboard mode: arrows move, typing writes, F1–F12 insert the set's characters.",
+    "Shift+arrows select; Ctrl+C / X / V copy, cut and paste.",
+    "Alt+1…8 background colour, Ctrl+1…8 foreground colour.",
+    "Alt+F1…F10 pick a character set (Shift for sets 11–20).",
+    "Alt+arrows insert / delete rows and columns.",
+    "Selection: M move, C copy, F fill, E erase, S stamp, Enter place, R rotate, X / Y flip.",
+    "Tools: K keyboard, B brush, I shifter, P paint bucket.",
+    "Ctrl+= / Ctrl+- zoom, Ctrl+Alt+0 actual size.",
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Cmd {
+    New,
+    Open,
+    Save,
+    SaveAs,
+    SaveWithoutSauce,
+    ExportPng,
+    ExportApng,
+    ExportUtf8,
+    EditSauce,
+    Quit,
+    ToggleInsert,
+    ToggleOverwrite,
+    ToggleMirror,
+    PasteAsSelection,
+    Line(LineCommandId),
+    InsertRow,
+    DeleteRow,
+    InsertColumn,
+    DeleteColumn,
+    Scroll(ScrollId),
+    CanvasSize,
+    SelectAll,
+    Deselect,
+    StartSelection,
+    MoveBlock,
+    CopyBlock,
+    FillSelection,
+    EraseSelection,
+    Stamp,
+    Place,
+    Rotate,
+    FlipX,
+    FlipY,
+    Center,
+    Tool(ToolId),
+    ZoomIn,
+    ZoomOut,
+    ActualSize,
+    PrevCharSet,
+    NextCharSet,
+    DefaultCharSet,
+    BrushBigger,
+    BrushSmaller,
+    BrushReset,
+    Use9px,
+    AttributeUnderCursor,
+    PrevFg,
+    NextFg,
+    PrevBg,
+    NextBg,
+    DefaultColor,
+    SwitchColors,
+    IceColors,
+    ExtendedColors,
+    ChooseFont,
+    Connect,
+    About,
+    Cheatsheet,
+}
+
+/// `LineCommand` and `ScrollDir` are not `PartialEq` in the engine; these mirror them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LineCommandId {
+    LeftJustify,
+    RightJustify,
+    Center,
+    EraseLine,
+    EraseToStartOfLine,
+    EraseToEndOfLine,
+    EraseColumn,
+    EraseToStartOfColumn,
+    EraseToEndOfColumn,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ScrollId {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ToolId {
+    Keyboard,
+    Brush,
+    Shifter,
+    Fill,
+}
+
+const CTRL: Modifiers = Modifiers::COMMAND;
+
+fn sc(m: Modifiers, k: Key) -> KeyboardShortcut {
+    KeyboardShortcut::new(m, k)
+}
+
+/// Accelerators the editor's own keyboard handling does not cover. Longer modifier lists first.
+fn shortcuts() -> Vec<(KeyboardShortcut, Cmd)> {
+    use Cmd::*;
+    let ca = Modifiers::COMMAND | Modifiers::ALT;
+    let cs = Modifiers::COMMAND | Modifiers::SHIFT;
+    vec![
+        (sc(cs, Key::S), SaveAs),
+        (sc(cs, Key::E), ExportPng),
+        (sc(cs, Key::U), ExportUtf8),
+        (sc(cs, Key::X), SwitchColors),
+        (sc(ca, Key::C), CanvasSize),
+        (sc(ca, Key::O), ToggleOverwrite),
+        (sc(ca, Key::M), ToggleMirror),
+        (sc(ca, Key::V), PasteAsSelection),
+        (sc(ca, Key::Num0), ActualSize),
+        (sc(ca, Key::ArrowUp), Scroll(ScrollId::Up)),
+        (sc(ca, Key::ArrowDown), Scroll(ScrollId::Down)),
+        (sc(ca, Key::ArrowLeft), Scroll(ScrollId::Left)),
+        (sc(ca, Key::ArrowRight), Scroll(ScrollId::Right)),
+        (sc(CTRL, Key::N), New),
+        (sc(CTRL, Key::O), Open),
+        (sc(CTRL, Key::S), Save),
+        (sc(CTRL, Key::I), EditSauce),
+        (sc(CTRL, Key::E), IceColors),
+        (sc(CTRL, Key::F), Use9px),
+        (sc(CTRL, Key::D), DefaultColor),
+        (sc(CTRL, Key::Equals), ZoomIn),
+        (sc(CTRL, Key::Minus), ZoomOut),
+        (sc(CTRL, Key::ArrowUp), PrevFg),
+        (sc(CTRL, Key::ArrowDown), NextFg),
+        (sc(CTRL, Key::ArrowLeft), PrevBg),
+        (sc(CTRL, Key::ArrowRight), NextBg),
+        (sc(Modifiers::ALT, Key::L), Line(LineCommandId::LeftJustify)),
+        (
+            sc(Modifiers::ALT, Key::R),
+            Line(LineCommandId::RightJustify),
+        ),
+        (sc(Modifiers::ALT, Key::C), Line(LineCommandId::Center)),
+        (sc(Modifiers::ALT, Key::E), Line(LineCommandId::EraseLine)),
+        (
+            sc(Modifiers::ALT, Key::Home),
+            Line(LineCommandId::EraseToStartOfLine),
+        ),
+        (
+            sc(Modifiers::ALT, Key::End),
+            Line(LineCommandId::EraseToEndOfLine),
+        ),
+        (
+            sc(Modifiers::ALT, Key::PageUp),
+            Line(LineCommandId::EraseToStartOfColumn),
+        ),
+        (
+            sc(Modifiers::ALT, Key::PageDown),
+            Line(LineCommandId::EraseToEndOfColumn),
+        ),
+        (sc(Modifiers::ALT, Key::U), AttributeUnderCursor),
+        (sc(Modifiers::ALT, Key::B), StartSelection),
+        (sc(Modifiers::ALT, Key::Equals), BrushBigger),
+        (sc(Modifiers::ALT, Key::Minus), BrushSmaller),
+        (sc(Modifiers::ALT, Key::Num0), BrushReset),
+        (sc(cs, Key::T), ChooseFont),
+    ]
+}
+
+impl App {
+    /// Consume this frame's accelerators (before the editor sees the keys).
+    pub(crate) fn run_shortcuts(&mut self, ctx: &egui::Context) {
+        if !matches!(self.dialog, Dialog::None) || ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        for (shortcut, cmd) in shortcuts() {
+            if ctx.input_mut(|i| i.consume_shortcut(&shortcut)) {
+                self.run(cmd);
+            }
+        }
+    }
+
+    pub(crate) fn handle_path(&mut self, kind: PathKind, path: &str) {
+        if kind == PathKind::Open {
+            self.open_path(path);
+            return;
+        }
+        let mut options = EncodeOptions {
+            date: formats::today(),
+            ..Default::default()
+        };
+        let format = match kind {
+            PathKind::ExportPng => Format::Png,
+            PathKind::ExportApng => Format::Apng,
+            PathKind::ExportUtf8 => {
+                options.utf8 = true;
+                Format::Ansi
+            }
+            PathKind::SaveWithoutSauce => {
+                options.save_without_sauce = true;
+                Format::from_path(Path::new(path))
+            }
+            _ => Format::from_path(Path::new(path)),
+        };
+        let result = formats::write(&self.ed.doc, format, &options)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| std::fs::write(path, bytes).map_err(|e| e.to_string()));
+        match result {
+            Ok(()) => {
+                if kind == PathKind::SaveAs {
+                    self.path = Some(path.to_string());
+                }
+            }
+            Err(e) => self.dialog = Dialog::Message(format!("Could not save {path}: {e}")),
+        }
+    }
+
+    fn path_dialog(&mut self, kind: PathKind, ext: Option<&str>) {
+        let mut p = self.path.clone().unwrap_or_default();
+        if let Some(ext) = ext {
+            if let Some(i) = p.rfind('.') {
+                p.truncate(i);
+            }
+            if !p.is_empty() {
+                p.push('.');
+                p.push_str(ext);
+            }
+        }
+        self.dialog = Dialog::Path(kind, p);
+    }
+
+    pub(crate) fn run(&mut self, cmd: Cmd) {
+        use Cmd::*;
+        match cmd {
+            New => {
+                self.session = None;
+                let mut ed = moebius2_editor::Editor::new(Document::new(80, 25));
+                ed.fkey_sets = DEFAULT_FKEYS.to_vec();
+                ed.change_fkeys(self.ed.fkey_index);
+                ed.colors = self.ed.colors;
+                ed.mode = self.ed.mode;
+                ed.start_tool(moebius2_editor::Tool::Select);
+                self.ed = ed;
+                self.path = None;
+                self.hash = 0;
+            }
+            Open => self.path_dialog(PathKind::Open, None),
+            Save => match self.path.clone() {
+                Some(p) => self.handle_path(PathKind::SaveAs, &p),
+                None => self.path_dialog(PathKind::SaveAs, None),
+            },
+            SaveAs => self.path_dialog(PathKind::SaveAs, None),
+            SaveWithoutSauce => self.path_dialog(PathKind::SaveWithoutSauce, None),
+            ExportPng => self.path_dialog(PathKind::ExportPng, Some("png")),
+            ExportApng => self.path_dialog(PathKind::ExportApng, Some("png")),
+            ExportUtf8 => self.path_dialog(PathKind::ExportUtf8, Some("txt")),
+            EditSauce => {
+                let d = &self.ed.doc;
+                self.dialog = Dialog::Sauce {
+                    title: d.title.clone(),
+                    author: d.author.clone(),
+                    group: d.group.clone(),
+                    comments: d.comments.clone(),
+                };
+            }
+            Quit => self.quit = true,
+            ToggleInsert => {
+                self.ed.insert_mode = !self.ed.insert_mode;
+                self.ed.overwrite_mode = false;
+            }
+            ToggleOverwrite => {
+                self.ed.overwrite_mode = !self.ed.overwrite_mode;
+                self.ed.insert_mode = false;
+            }
+            ToggleMirror => self.ed.mirror_mode = !self.ed.mirror_mode,
+            PasteAsSelection => {
+                if let Some(c) = self.ed.clipboard.clone() {
+                    self.ed.paste_as_selection(c);
+                }
+            }
+            Line(c) => self.ed.cursor_line_command(match c {
+                LineCommandId::LeftJustify => LineCommand::LeftJustify,
+                LineCommandId::RightJustify => LineCommand::RightJustify,
+                LineCommandId::Center => LineCommand::Center,
+                LineCommandId::EraseLine => LineCommand::EraseLine,
+                LineCommandId::EraseToStartOfLine => LineCommand::EraseToStartOfLine,
+                LineCommandId::EraseToEndOfLine => LineCommand::EraseToEndOfLine,
+                LineCommandId::EraseColumn => LineCommand::EraseColumn,
+                LineCommandId::EraseToStartOfColumn => LineCommand::EraseToStartOfColumn,
+                LineCommandId::EraseToEndOfColumn => LineCommand::EraseToEndOfColumn,
+            }),
+            InsertRow => self.ed.cursor_insert_row_here(),
+            DeleteRow => self.ed.cursor_delete_row_here(),
+            InsertColumn => self.ed.cursor_insert_column_here(),
+            DeleteColumn => self.ed.cursor_delete_column_here(),
+            Scroll(d) => self.ed.cursor_scroll_canvas(match d {
+                ScrollId::Up => ScrollDir::Up,
+                ScrollId::Down => ScrollDir::Down,
+                ScrollId::Left => ScrollDir::Left,
+                ScrollId::Right => ScrollDir::Right,
+            }),
+            CanvasSize => {
+                self.dialog = Dialog::CanvasSize {
+                    columns: self.ed.doc.columns,
+                    rows: self.ed.doc.rows,
+                }
+            }
+            SelectAll => self.ed.select_all(),
+            Deselect => self.ed.deselect(),
+            StartSelection => self.ed.start_selection_hotkey(),
+            MoveBlock => self.ed.start_operation_mode(true),
+            CopyBlock => self.ed.start_operation_mode(false),
+            FillSelection => self.ed.fill_selection(),
+            EraseSelection => self.ed.erase_selection(),
+            Stamp => self.ed.stamp(),
+            Place => self.ed.place_operation(),
+            Rotate => self.ed.op_rotate(),
+            FlipX => self.ed.op_flip_x(),
+            FlipY => self.ed.op_flip_y(),
+            Center => self.ed.op_center(),
+            Tool(t) => self.ed.start_tool(match t {
+                ToolId::Keyboard => moebius2_editor::Tool::Select,
+                ToolId::Brush => moebius2_editor::Tool::Brush,
+                ToolId::Shifter => moebius2_editor::Tool::Shifter,
+                ToolId::Fill => moebius2_editor::Tool::Fill,
+            }),
+            ZoomIn => self.zoom = (self.zoom * 1.25).min(8.0),
+            ZoomOut => self.zoom = (self.zoom / 1.25).max(0.25),
+            ActualSize => self.zoom = 1.0,
+            PrevCharSet => {
+                let n = self.ed.fkey_sets.len().max(1);
+                let i = self.ed.fkey_index;
+                self.ed.change_fkeys(if i == 0 { n - 1 } else { i - 1 });
+            }
+            NextCharSet => {
+                let n = self.ed.fkey_sets.len().max(1);
+                let i = self.ed.fkey_index;
+                self.ed.change_fkeys(if i + 1 >= n { 0 } else { i + 1 });
+            }
+            DefaultCharSet => self.ed.change_fkeys(5),
+            BrushBigger => self.ed.brush_size = (self.ed.brush_size + 1).min(9),
+            BrushSmaller => self.ed.brush_size = (self.ed.brush_size - 1).max(1),
+            BrushReset => self.ed.brush_size = 1,
+            Use9px => {
+                let v = !self.ed.doc.use_9px_font;
+                self.ed.set_use_9px_font(v);
+            }
+            AttributeUnderCursor => self.ed.attribute_under_cursor(),
+            PrevFg => {
+                let v = self.ed.colors.fg;
+                self.ed.set_fg(if v == 0 { 15 } else { v - 1 });
+            }
+            NextFg => {
+                let v = self.ed.colors.fg;
+                self.ed.set_fg(if v >= 15 { 0 } else { v + 1 });
+            }
+            PrevBg => {
+                let v = self.ed.colors.bg;
+                self.ed.set_bg(if v == 0 { 15 } else { v - 1 });
+            }
+            NextBg => {
+                let v = self.ed.colors.bg;
+                self.ed.set_bg(if v >= 15 { 0 } else { v + 1 });
+            }
+            DefaultColor => {
+                self.ed.colors = Colors::default();
+                self.ed.collab_set_bg(0);
+            }
+            SwitchColors => {
+                let c = self.ed.colors;
+                self.ed.colors = Colors {
+                    fg: c.bg,
+                    bg: c.fg,
+                    fg_rgb: c.bg_rgb,
+                    bg_rgb: c.fg_rgb,
+                    fg_idx: c.bg_idx,
+                    bg_idx: c.fg_idx,
+                };
+                self.ed.collab_set_bg(c.fg);
+            }
+            IceColors => {
+                let v = !self.ed.doc.ice_colors;
+                self.ed.set_ice_colors(v);
+            }
+            ExtendedColors => {
+                let v = !self.ed.doc.has_extended_colors();
+                self.ed.doc.extended_colors = Some(v);
+            }
+            ChooseFont => self.picker.open = true,
+            Connect => {
+                self.dialog = Dialog::Connect {
+                    server: "localhost".into(),
+                    nick: String::new(),
+                    group: String::new(),
+                    pass: String::new(),
+                }
+            }
+            About => self.dialog = Dialog::About,
+            Cheatsheet => self.dialog = Dialog::Cheatsheet,
+        }
+    }
+
+    fn item(&mut self, ui: &mut egui::Ui, label: &str, cmd: Cmd) {
+        let text = match shortcuts().iter().find(|(_, c)| *c == cmd) {
+            Some((s, _)) => egui::Button::new(label).shortcut_text(ui.ctx().format_shortcut(s)),
+            None => egui::Button::new(label),
+        };
+        if ui.add(text).clicked() {
+            self.run(cmd);
+            ui.close();
+        }
+    }
+
+    fn item_if(&mut self, ui: &mut egui::Ui, enabled: bool, label: &str, cmd: Cmd) {
+        let text = match shortcuts().iter().find(|(_, c)| *c == cmd) {
+            Some((s, _)) => egui::Button::new(label).shortcut_text(ui.ctx().format_shortcut(s)),
+            None => egui::Button::new(label),
+        };
+        if ui.add_enabled(enabled, text).clicked() {
+            self.run(cmd);
+            ui.close();
+        }
+    }
+
+    fn check(&mut self, ui: &mut egui::Ui, label: &str, on: bool, cmd: Cmd) {
+        let mut v = on;
+        if ui.checkbox(&mut v, label).changed() {
+            self.run(cmd);
+            ui.close();
+        }
+    }
+
+    pub(crate) fn menu_bar(&mut self, ui: &mut egui::Ui) {
+        use Cmd::*;
+        let op = self.ed.cursor.mode == CursorMode::Operation;
+        let sel = self.ed.cursor.mode == CursorMode::Selection;
+        egui::MenuBar::new().ui(ui, |ui| {
+            ui.menu_button("File", |ui| {
+                self.item(ui, "New", New);
+                self.item(ui, "Open…", Open);
+                ui.separator();
+                self.item(ui, "Edit SAUCE Info…", EditSauce);
+                ui.separator();
+                self.item(ui, "Save", Save);
+                self.item(ui, "Save As…", SaveAs);
+                self.item(ui, "Save Without SAUCE Info…", SaveWithoutSauce);
+                ui.separator();
+                self.item(ui, "Export As PNG…", ExportPng);
+                self.item(ui, "Export As Animated PNG…", ExportApng);
+                self.item(ui, "Export As UTF-8…", ExportUtf8);
+                ui.separator();
+                self.item(ui, "Quit", Quit);
+            });
+            ui.menu_button("Edit", |ui| {
+                if ui
+                    .add_enabled(self.ed.can_undo(), egui::Button::new("Undo"))
+                    .clicked()
+                {
+                    self.ed.undo();
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(self.ed.can_redo(), egui::Button::new("Redo"))
+                    .clicked()
+                {
+                    self.ed.redo();
+                    ui.close();
+                }
+                ui.separator();
+                self.check(ui, "Insert Mode", self.ed.insert_mode, ToggleInsert);
+                self.check(
+                    ui,
+                    "Overwrite Mode",
+                    self.ed.overwrite_mode,
+                    ToggleOverwrite,
+                );
+                self.check(ui, "Mirror Mode", self.ed.mirror_mode, ToggleMirror);
+                ui.separator();
+                if ui.button("Cut").clicked() {
+                    self.ed.cut();
+                    ui.close();
+                }
+                if ui.button("Copy").clicked() {
+                    self.ed.copy();
+                    ui.close();
+                }
+                if ui.button("Paste").clicked() {
+                    if let Some(c) = self.ed.clipboard.clone() {
+                        self.ed.paste(&c);
+                    }
+                    ui.close();
+                }
+                self.item(ui, "Paste As Selection", PasteAsSelection);
+                ui.separator();
+                self.item(ui, "Left Justify Line", Line(LineCommandId::LeftJustify));
+                self.item(ui, "Right Justify Line", Line(LineCommandId::RightJustify));
+                self.item(ui, "Center Line", Line(LineCommandId::Center));
+                ui.separator();
+                self.item(ui, "Insert Row", InsertRow);
+                self.item(ui, "Delete Row", DeleteRow);
+                ui.separator();
+                self.item(ui, "Insert Column", InsertColumn);
+                self.item(ui, "Delete Column", DeleteColumn);
+                ui.separator();
+                self.item(ui, "Erase Row", Line(LineCommandId::EraseLine));
+                self.item(
+                    ui,
+                    "Erase to Start of Row",
+                    Line(LineCommandId::EraseToStartOfLine),
+                );
+                self.item(
+                    ui,
+                    "Erase to End of Row",
+                    Line(LineCommandId::EraseToEndOfLine),
+                );
+                ui.separator();
+                self.item(ui, "Erase Column", Line(LineCommandId::EraseColumn));
+                self.item(
+                    ui,
+                    "Erase to Start of Column",
+                    Line(LineCommandId::EraseToStartOfColumn),
+                );
+                self.item(
+                    ui,
+                    "Erase to End of Column",
+                    Line(LineCommandId::EraseToEndOfColumn),
+                );
+                ui.separator();
+                self.item(ui, "Scroll Canvas Up", Scroll(ScrollId::Up));
+                self.item(ui, "Scroll Canvas Down", Scroll(ScrollId::Down));
+                self.item(ui, "Scroll Canvas Right", Scroll(ScrollId::Right));
+                self.item(ui, "Scroll Canvas Left", Scroll(ScrollId::Left));
+                ui.separator();
+                self.item(ui, "Set Canvas Size…", CanvasSize);
+            });
+            ui.menu_button("Selection", |ui| {
+                self.item(ui, "Select All", SelectAll);
+                self.item_if(ui, sel || op, "Deselect", Deselect);
+                ui.separator();
+                self.item(ui, "Start Selection", StartSelection);
+                ui.separator();
+                self.item_if(ui, sel, "Move Block", MoveBlock);
+                self.item_if(ui, sel, "Copy Block", CopyBlock);
+                ui.separator();
+                self.item_if(ui, sel, "Fill", FillSelection);
+                self.item_if(ui, sel, "Erase", EraseSelection);
+                self.item_if(ui, op, "Stamp", Stamp);
+                self.item_if(ui, op, "Place", Place);
+                self.item_if(ui, op, "Rotate", Rotate);
+                self.item_if(ui, op, "Flip X", FlipX);
+                self.item_if(ui, op, "Flip Y", FlipY);
+                self.item_if(ui, op, "Center", Center);
+                ui.separator();
+                let (transparent, underneath) = self
+                    .ed
+                    .cursor
+                    .operation
+                    .as_ref()
+                    .map_or((false, false), |o| (o.transparent, o.underneath));
+                ui.add_enabled_ui(op, |ui| {
+                    let mut t = transparent;
+                    if ui.checkbox(&mut t, "Transparent").changed() {
+                        self.ed.op_transparent(t);
+                    }
+                    let mut o = !transparent && !underneath;
+                    if ui.checkbox(&mut o, "Over").changed() {
+                        self.ed.op_over(o);
+                    }
+                    let mut u = underneath;
+                    if ui.checkbox(&mut u, "Underneath").changed() {
+                        self.ed.op_underneath(u);
+                    }
+                });
+            });
+            ui.menu_button("Colors", |ui| {
+                self.item(ui, "Use Attribute Under Cursor", AttributeUnderCursor);
+                ui.separator();
+                self.item(ui, "Previous Foreground Color", PrevFg);
+                self.item(ui, "Next Foreground Color", NextFg);
+                ui.separator();
+                self.item(ui, "Previous Background Color", PrevBg);
+                self.item(ui, "Next Background Color", NextBg);
+                ui.separator();
+                self.item(ui, "Default Color", DefaultColor);
+                self.item(ui, "Switch Foreground / Background", SwitchColors);
+                ui.separator();
+                self.check(ui, "Use iCE Colors", self.ed.doc.ice_colors, IceColors);
+                self.check(
+                    ui,
+                    "Extended Colors (256/True-Color)",
+                    self.ed.doc.has_extended_colors(),
+                    ExtendedColors,
+                );
+            });
+            ui.menu_button("View", |ui| {
+                self.item(ui, "Keyboard Mode", Tool(ToolId::Keyboard));
+                self.item(ui, "Brush Mode", Tool(ToolId::Brush));
+                self.item(ui, "Shifter Mode", Tool(ToolId::Shifter));
+                self.item(ui, "Paintbucket Mode", Tool(ToolId::Fill));
+                ui.separator();
+                ui.checkbox(&mut self.show_status, "Show Status Bar");
+                ui.checkbox(&mut self.show_toolbar, "Show Tool Bar");
+                ui.checkbox(&mut self.show_preview, "Show Preview");
+                ui.checkbox(&mut self.show_layers, "Show Layers Panel");
+                let mut anim = self.ed.doc.animation.is_some();
+                if ui.checkbox(&mut anim, "Animation Mode").changed() {
+                    if anim {
+                        self.ed.enable_animation_mode();
+                    } else {
+                        self.anim.stop();
+                        self.ed.disable_animation_mode();
+                    }
+                }
+                ui.separator();
+                self.item(ui, "Previous Character Set", PrevCharSet);
+                self.item(ui, "Next Character Set", NextCharSet);
+                self.item(ui, "Default Character Set", DefaultCharSet);
+                ui.separator();
+                self.item(ui, "Increase Brush Size", BrushBigger);
+                self.item(ui, "Decrease Brush Size", BrushSmaller);
+                self.item(ui, "Reset Brush Size", BrushReset);
+                ui.separator();
+                self.check(ui, "Use 9px Font", self.ed.doc.use_9px_font, Use9px);
+                ui.separator();
+                self.item(ui, "Actual Size", ActualSize);
+                self.item(ui, "Zoom In", ZoomIn);
+                self.item(ui, "Zoom Out", ZoomOut);
+                ui.separator();
+                ui.menu_button("Change Font", |ui| {
+                    for (title, fonts) in FONT_MENU {
+                        ui.menu_button(*title, |ui| {
+                            for (name, h) in *fonts {
+                                let on = self.ed.doc.font_name == *name;
+                                if ui.selectable_label(on, format!("{name} (8×{h})")).clicked() {
+                                    self.ed.set_font_name(name);
+                                    ui.close();
+                                }
+                            }
+                        });
+                    }
+                });
+                ui.menu_button("Guides", |ui| {
+                    for (i, label) in [
+                        "Smallscale (80×25)",
+                        "Square (80×40)",
+                        "Instagram (80×50)",
+                        "File ID (44×22)",
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        ui.checkbox(&mut self.guides[i], *label);
+                    }
+                    ui.separator();
+                    for n in [4i64, 6, 8, 12, 16] {
+                        let mut on = self.grid == Some(n);
+                        if ui
+                            .checkbox(&mut on, format!("Drawing grid {n}x{}", n / 2))
+                            .changed()
+                        {
+                            self.grid = if on { Some(n) } else { None };
+                        }
+                    }
+                });
+            });
+            ui.menu_button("Layer", |ui| {
+                let n = self.ed.layer_count();
+                let active = self.ed.active_layer as i64;
+                if ui.button("Add Layer").clicked() {
+                    self.ed.ensure_layers();
+                    self.ed.add_layer(None);
+                    ui.close();
+                }
+                if ui.button("Duplicate Layer").clicked() {
+                    self.ed.duplicate_layer();
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(n > 1, egui::Button::new("Delete Layer"))
+                    .clicked()
+                {
+                    self.ed.delete_layer(active);
+                    ui.close();
+                }
+                ui.separator();
+                if ui
+                    .add_enabled(active + 1 < n as i64, egui::Button::new("Move Layer Up"))
+                    .clicked()
+                {
+                    self.ed.move_layer_up(active);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(active > 0, egui::Button::new("Move Layer Down"))
+                    .clicked()
+                {
+                    self.ed.move_layer_down(active);
+                    ui.close();
+                }
+                ui.separator();
+                if ui
+                    .add_enabled(active > 0, egui::Button::new("Merge Down"))
+                    .clicked()
+                {
+                    self.ed.merge_layer_down(active);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(n > 1, egui::Button::new("Flatten All Layers"))
+                    .clicked()
+                {
+                    self.ed.merge_all_layers();
+                    ui.close();
+                }
+            });
+            ui.menu_button("Font", |ui| {
+                let name = self
+                    .picker
+                    .current_name()
+                    .unwrap_or("No font selected")
+                    .to_string();
+                ui.add_enabled(false, egui::Button::new(name));
+                ui.separator();
+                self.item(ui, "Choose Font…", ChooseFont);
+            });
+            ui.menu_button("Network", |ui| {
+                self.item(ui, "Connect to Server…", Connect);
+                ui.checkbox(&mut self.show_chat, "Toggle Chat Window");
+            });
+            ui.menu_button("Help", |ui| {
+                self.item(ui, "Cheatsheet", Cheatsheet);
+                self.item(ui, "About Moebius²", About);
+            });
+        });
+    }
+}
