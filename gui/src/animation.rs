@@ -18,12 +18,44 @@ const REVEALS: [(&str, &str); 10] = [
     ("checkerboard", "Checkerboard"),
 ];
 
-#[derive(Default)]
+pub struct Stream {
+    bytes: Vec<u8>,
+    pos: usize,
+    next_at: Instant,
+}
+
 pub struct AnimationState {
     pub playing: bool,
     next_at: Option<Instant>,
     drag: Option<usize>,
+    pub stream: Option<Stream>,
+    /// Bytes shown per 16 ms tick while streaming.
+    pub speed: usize,
+    /// The stream moved since the canvas was last drawn.
+    pub stream_dirty: bool,
 }
+
+impl Default for AnimationState {
+    fn default() -> AnimationState {
+        AnimationState {
+            playing: false,
+            next_at: None,
+            drag: None,
+            stream: None,
+            speed: 80,
+            stream_dirty: false,
+        }
+    }
+}
+
+const SPEEDS: [(usize, &str); 6] = [
+    (4, "2400 baud"),
+    (12, "9600 baud"),
+    (80, "Slow"),
+    (200, "Medium"),
+    (600, "Fast"),
+    (5000, "Max"),
+];
 
 fn delay_of(ed: &Editor, idx: usize) -> u64 {
     let Some(a) = ed.doc.animation.as_ref() else {
@@ -46,10 +78,81 @@ impl AnimationState {
     pub fn stop(&mut self) {
         self.playing = false;
         self.next_at = None;
+        self.stop_stream();
+    }
+
+    pub fn start_stream(&mut self, ed: &Editor) {
+        if self.stream.is_some() {
+            return;
+        }
+        if let Some(bytes) = libtextmode::ansimation::generate_stream(&ed.doc) {
+            if !bytes.is_empty() {
+                self.stream = Some(Stream {
+                    bytes,
+                    pos: 0,
+                    next_at: Instant::now(),
+                });
+                self.stream_dirty = true;
+            }
+        }
+    }
+
+    pub fn stop_stream(&mut self) {
+        if self.stream.take().is_some() {
+            self.stream_dirty = true;
+        }
+    }
+
+    pub fn progress(&self) -> f32 {
+        self.stream
+            .as_ref()
+            .map_or(0.0, |s| s.pos as f32 / s.bytes.len().max(1) as f32)
+    }
+
+    /// The document as the stream has drawn it so far.
+    pub fn stream_doc(&self, ed: &Editor) -> Option<libtextmode::document::Document> {
+        let s = self.stream.as_ref()?;
+        let mut end = s.pos.min(s.bytes.len());
+        // Do not cut inside an escape sequence.
+        if let Some(esc) = s.bytes[..end].iter().rposition(|&b| b == 0x1b) {
+            let done = s.bytes[esc + 1..end]
+                .iter()
+                .skip(1)
+                .any(|b| (0x40..=0x7e).contains(b));
+            if !done {
+                end = esc;
+            }
+        }
+        let opts = libtextmode::ansi::ParseOptions {
+            columns: Some(ed.doc.columns),
+        };
+        let mut d = libtextmode::ansi::parse(&s.bytes[..end], &opts);
+        let want = ed.doc.columns * ed.doc.rows;
+        d.data.resize(want, libtextmode::document::BLANK);
+        d.columns = ed.doc.columns;
+        d.rows = ed.doc.rows;
+        d.palette = ed.doc.palette;
+        d.font_name = ed.doc.font_name.clone();
+        d.use_9px_font = ed.doc.use_9px_font;
+        d.ice_colors = ed.doc.ice_colors;
+        Some(d)
     }
 
     /// Advance the playback; returns how long until the next change, if playing.
     pub fn tick(&mut self, ed: &mut Editor) -> Option<Duration> {
+        if let Some(s) = self.stream.as_mut() {
+            let now = Instant::now();
+            if now >= s.next_at {
+                s.pos = (s.pos + self.speed).min(s.bytes.len());
+                s.next_at = now + Duration::from_millis(16);
+                self.stream_dirty = true;
+                if s.pos >= s.bytes.len() {
+                    self.stop_stream();
+                    return None;
+                }
+            }
+            return Some(Duration::from_millis(16));
+        }
         if !self.playing {
             return None;
         }
@@ -84,7 +187,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, st: &mut AnimationState) {
         return;
     }
     let cur = ed.current_frame.min(n - 1);
-    let idle = !st.playing;
+    let idle = !st.playing && st.stream.is_none();
     ui.horizontal_wrapped(|ui| {
         let btn = |ui: &mut egui::Ui, glyph: &str, tip: &str, enabled: bool| {
             ui.add_enabled(enabled, egui::Button::new(glyph))
@@ -107,6 +210,19 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, st: &mut AnimationState) {
                 st.stop();
             } else {
                 st.start(ed);
+            }
+        }
+        let streaming = st.stream.is_some();
+        if btn(
+            ui,
+            if streaming { "⏸" } else { "▶~" },
+            "Play as ANSImation (streaming)",
+            !st.playing,
+        ) {
+            if streaming {
+                st.stop_stream();
+            } else {
+                st.start_stream(ed);
             }
         }
         if btn(ui, "▶|", "Next frame", idle) {
@@ -168,6 +284,21 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, st: &mut AnimationState) {
                     }
                 }
             });
+        ui.label("Speed");
+        let speed_name = SPEEDS
+            .iter()
+            .find(|(v, _)| *v == st.speed)
+            .map_or("Custom", |(_, n)| *n);
+        egui::ComboBox::from_id_salt("speed")
+            .selected_text(speed_name)
+            .show_ui(ui, |ui| {
+                for (v, n) in SPEEDS {
+                    ui.selectable_value(&mut st.speed, v, n);
+                }
+            });
+        if st.stream.is_some() {
+            ui.add(egui::ProgressBar::new(st.progress()).desired_width(120.0));
+        }
         let mut sb = is_break(ed, cur);
         if ui
             .add_enabled(

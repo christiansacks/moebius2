@@ -134,7 +134,7 @@ pub(crate) enum Dialog {
         rows: usize,
     },
     About,
-    Cheatsheet,
+    Art(String, TextureHandle),
     Connect {
         server: String,
         nick: String,
@@ -467,6 +467,19 @@ impl App {
 
     /// Redraw the canvas texture when the document changed.
     fn refresh(&mut self) {
+        if self.anim.stream.is_some() || self.anim.stream_dirty {
+            if let Some(d) = self.anim.stream_doc(&self.ed) {
+                let img = render::render(&d, &self.font, self.render_mode());
+                self.canvas.set(color_image(&img), TextureOptions::NEAREST);
+            } else {
+                // The stream ended: show the real document again.
+                self.hash = 0;
+            }
+            self.anim.stream_dirty = false;
+            if self.anim.stream.is_some() {
+                return;
+            }
+        }
         let h = doc_hash(&self.ed.doc);
         if h != self.hash {
             self.hash = h;
@@ -842,42 +855,75 @@ impl App {
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
+        let dim = |s: String| RichText::new(s).size(11.0).color(TEXT_DIM);
+        let onoff = |v: bool| if v { "On" } else { "Off" };
+        let (nine, ice, ext, base16) = (
+            self.ed.doc.use_9px_font,
+            self.ed.doc.ice_colors,
+            self.ed.doc.has_extended_colors(),
+            self.ed.doc.xterm_base16,
+        );
+        let mut toggles = [false; 4];
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 16.0;
-            let dim = |s: &str| RichText::new(s.to_string()).size(11.0).color(TEXT_DIM);
-            ui.label(dim(if self.ed.insert_mode {
-                "Ins"
-            } else if self.ed.overwrite_mode {
-                "Over"
-            } else {
-                ""
-            }));
-            ui.label(dim(if self.ed.doc.ice_colors {
-                "iCE Colors On"
-            } else {
-                "iCE Colors Off"
-            }));
-            ui.label(dim(if self.ed.doc.has_extended_colors() {
-                "256 Colors On"
-            } else {
-                "256 Colors Off"
-            }));
+            for (i, (name, v)) in [
+                ("Letter Spacing", nine),
+                ("iCE Colors", ice),
+                ("256 Colors", ext),
+                ("Legacy", base16),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let r = ui.add(
+                    egui::Label::new(dim(format!("{name} {}", onoff(v)))).sense(Sense::click()),
+                );
+                if r.clicked() {
+                    toggles[i] = true;
+                }
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(dim(if self.ed.insert_mode {
+                    "Ins".into()
+                } else if self.ed.overwrite_mode {
+                    "Over".into()
+                } else {
+                    String::new()
+                }));
                 let pos = if self.ed.cursor.hidden {
                     format!("Ln {}, Col {}", self.ed.mouse.y + 1, self.ed.mouse.x + 1)
                 } else {
                     format!("Ln {}, Col {}", self.ed.cursor.y + 1, self.ed.cursor.x + 1)
                 };
-                ui.label(dim(&pos));
-                ui.add_space(24.0);
-                ui.label(dim(&self.ed.doc.font_name.clone()));
-                ui.add_space(60.0);
-                ui.label(dim(&format!(
-                    "{} Columns × {} Rows   (repaint {:.2} ms)",
-                    self.ed.doc.columns, self.ed.doc.rows, self.last_paint_ms
-                )));
+                ui.label(dim(pos));
+                ui.label(dim(self.ed.doc.font_name.clone()));
             });
         });
+        // The dimensions sit in the middle of the bar.
+        let (c, r) = (self.ed.doc.columns, self.ed.doc.rows);
+        ui.painter().text(
+            ui.max_rect().center(),
+            egui::Align2::CENTER_CENTER,
+            format!(
+                "{c} Column{} × {r} Row{}",
+                if c == 1 { "" } else { "s" },
+                if r == 1 { "" } else { "s" }
+            ),
+            FontId::proportional(11.0),
+            TEXT_DIM,
+        );
+        if toggles[0] {
+            self.run(menus::Cmd::Use9px);
+        }
+        if toggles[1] {
+            self.run(menus::Cmd::IceColors);
+        }
+        if toggles[2] {
+            self.run(menus::Cmd::ExtendedColors);
+        }
+        if toggles[3] {
+            self.run(menus::Cmd::XtermBase16);
+        }
     }
 
     /// The canvas: draw the texture, feed pointer input to the editor, draw cursor and previews.
@@ -1279,18 +1325,14 @@ impl App {
                         }
                     });
             }
-            Dialog::Cheatsheet => {
-                egui::Window::new("Cheatsheet")
+            Dialog::Art(title, tex) => {
+                egui::Window::new(title.as_str())
                     .collapsible(false)
-                    .default_width(420.0)
+                    .default_height(480.0)
                     .show(ctx, |ui| {
-                        egui::ScrollArea::vertical()
-                            .max_height(360.0)
-                            .show(ui, |ui| {
-                                for line in menus::CHEATSHEET {
-                                    ui.label(*line);
-                                }
-                            });
+                        egui::ScrollArea::both().max_height(460.0).show(ui, |ui| {
+                            ui.image((tex.id(), tex.resolution_vec2()));
+                        });
                         if ui.button("OK").clicked() {
                             close = true;
                         }

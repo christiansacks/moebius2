@@ -17,17 +17,6 @@ use libtextmode::formats::{self, Format};
 use moebius2_editor::{Colors, CursorMode, LineCommand, ScrollDir};
 use std::path::Path;
 
-pub const CHEATSHEET: &[&str] = &[
-    "Keyboard mode: arrows move, typing writes, F1–F12 insert the set's characters.",
-    "Shift+arrows select; Ctrl+C / X / V copy, cut and paste.",
-    "Alt+1…8 background colour, Ctrl+1…8 foreground colour.",
-    "Alt+F1…F10 pick a character set (Shift for sets 11–20).",
-    "Alt+arrows insert / delete rows and columns.",
-    "Selection: M move, C copy, F fill, E erase, S stamp, Enter place, R rotate, X / Y flip.",
-    "Tools: K keyboard, B brush, I shifter, P paint bucket.",
-    "Ctrl+= / Ctrl+- zoom, Ctrl+Alt+0 actual size.",
-];
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Cmd {
     New,
@@ -93,10 +82,20 @@ pub enum Cmd {
     SwitchColors,
     IceColors,
     ExtendedColors,
+    XtermBase16,
     ChooseFont,
     Connect,
     About,
+    Art(ArtId),
+    Url(&'static str),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ArtId {
     Cheatsheet,
+    Numpad,
+    Acknowledgements,
+    Changelog,
 }
 
 /// `LineCommand` and `ScrollDir` are not `PartialEq` in the engine; these mirror them.
@@ -162,6 +161,7 @@ fn shortcuts() -> Vec<(KeyboardShortcut, Cmd)> {
         (sc(CTRL, Key::S), Save),
         (sc(CTRL, Key::I), EditSauce),
         (sc(CTRL, Key::E), IceColors),
+        (sc(cs, Key::Y), XtermBase16),
         (sc(CTRL, Key::F), Use9px),
         (sc(CTRL, Key::D), DefaultColor),
         (sc(CTRL, Key::Equals), ZoomIn),
@@ -659,6 +659,7 @@ impl App {
                 let v = !self.ed.doc.has_extended_colors();
                 self.ed.doc.extended_colors = Some(v);
             }
+            XtermBase16 => self.ed.doc.xterm_base16 = !self.ed.doc.xterm_base16,
             ChooseFont => self.picker.open = true,
             Connect => {
                 self.dialog = Dialog::Connect {
@@ -669,7 +670,42 @@ impl App {
                 }
             }
             About => self.dialog = Dialog::About,
-            Cheatsheet => self.dialog = Dialog::Cheatsheet,
+            Art(id) => {
+                let (title, bytes): (&str, &[u8]) = match id {
+                    ArtId::Cheatsheet => {
+                        ("Cheatsheet", include_bytes!("../assets/ans/cheatsheet.ans"))
+                    }
+                    ArtId::Numpad => (
+                        "Numpad Mappings",
+                        include_bytes!("../assets/ans/numpad_mappings.ans"),
+                    ),
+                    ArtId::Acknowledgements => (
+                        "Acknowledgements",
+                        include_bytes!("../assets/ans/anst-moebius.ans"),
+                    ),
+                    ArtId::Changelog => {
+                        ("Changelog", include_bytes!("../assets/ans/changelog.ans"))
+                    }
+                };
+                match formats::read(bytes, Format::Ansi, None) {
+                    Ok(doc) => {
+                        let font = libtextmode::render::Font::for_document(&doc);
+                        let img = libtextmode::render::render(
+                            &doc,
+                            &font,
+                            libtextmode::render::Mode::Ice,
+                        );
+                        let tex = self.ctx.load_texture(
+                            title,
+                            crate::color_image(&img),
+                            egui::TextureOptions::NEAREST,
+                        );
+                        self.dialog = Dialog::Art(title.to_string(), tex);
+                    }
+                    Err(e) => self.dialog = Dialog::Message(format!("{title}: {e}")),
+                }
+            }
+            Url(u) => self.ctx.open_url(egui::OpenUrl::new_tab(u)),
         }
     }
 
@@ -873,6 +909,13 @@ impl App {
                     ExtendedColors,
                 );
                 ui.separator();
+                self.check(
+                    ui,
+                    "Interpret base-16 as xterm (legacy)",
+                    self.ed.doc.xterm_base16,
+                    XtermBase16,
+                );
+                ui.separator();
                 self.item(ui, "Remove iCE Colors as New Document", RemoveIce);
             });
             ui.menu_button("View", |ui| {
@@ -1021,7 +1064,24 @@ impl App {
                 ui.checkbox(&mut self.show_chat, "Toggle Chat Window");
             });
             ui.menu_button("Help", |ui| {
-                self.item(ui, "Cheatsheet", Cheatsheet);
+                self.item(
+                    ui,
+                    "How to Start a Server",
+                    Url("https://github.com/christiansacks/moebius/blob/master/README.md#moebius-server"),
+                );
+                ui.separator();
+                self.item(ui, "Cheatsheet", Art(ArtId::Cheatsheet));
+                self.item(ui, "Show Numpad Mappings", Art(ArtId::Numpad));
+                ui.separator();
+                self.item(ui, "Acknowledgements", Art(ArtId::Acknowledgements));
+                ui.separator();
+                self.item(ui, "ANSI Art Tutorials at 16Colors", Url("https://16colo.rs/tags/content/tutorial"));
+                self.item(ui, "Moebius Homepage", Url("https://blocktronics.github.io/moebius/"));
+                self.item(ui, "Source Code at GitHub", Url("https://github.com/christiansacks/moebius"));
+                self.item(ui, "Raise an Issue at GitHub", Url("https://github.com/christiansacks/moebius/issues"));
+                ui.separator();
+                self.item(ui, "Changelog", Art(ArtId::Changelog));
+                ui.separator();
                 self.item(ui, "About Moebius²", About);
             });
         });
