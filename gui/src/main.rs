@@ -1006,7 +1006,12 @@ impl App {
             area = area.scroll_offset(offset);
         }
         let out = area.show(ui, |ui| {
-            let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+            // Centre the canvas when it is narrower than the view.
+            let avail = ui.available_width();
+            let (outer, _) =
+                ui.allocate_exact_size(Vec2::new(size.x.max(avail), size.y), Sense::hover());
+            let pad = ((avail - size.x) / 2.0).max(0.0);
+            let rect = Rect::from_min_size(outer.min + Vec2::new(pad, 0.0), size);
             self.canvas_rect = rect;
             ui.painter().image(
                 self.canvas.id(),
@@ -1081,7 +1086,8 @@ impl App {
             if over && !moving {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             }
-            if resp.hovered() {
+            // Ctrl + wheel zooms anywhere over the view, including the blank space beside the canvas.
+            if pointer_in_view && !under_window {
                 let scroll = ui.input(|i| i.zoom_delta());
                 if scroll != 1.0 {
                     self.zoom = (self.zoom * scroll).clamp(0.25, 8.0);
