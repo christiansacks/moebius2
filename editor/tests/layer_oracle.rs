@@ -231,6 +231,7 @@ fn layer_sessions_match_legacy_doc() {
             let grid: Vec<String> = (0..ed.doc.columns * ed.doc.rows)
                 .map(|i| cell_str(&ed.at(i as i64 % cols, i as i64 / cols).unwrap()))
                 .collect();
+            assert_eq!(grid.len(), prev_grid.len(), "grid size {ctx}");
             let diffs: Vec<String> = grid
                 .iter()
                 .zip(&prev_grid)

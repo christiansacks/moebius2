@@ -85,6 +85,7 @@ async function scenario(seed) {
         let op;
         if (k < 18) op = ["draw", ri(doc.columns), ri(doc.rows), pick(CODES), ri(16), ri(16)];
         else if (!anim && r() < 0.07) op = ["resize", 1 + ri(6), 1 + ri(5)];
+        else if (ops.length && ops[ops.length - 1][0] === "resize" && r() < 0.6) op = [pick(["undo", "redo", "undo"])];
         else if (k < 22) op = [pick(["undo", "redo"])];
         else if (k < 28) op = ["add_layer", r() < 0.5 ? null : pick(["Ink", "Shade", "x"])];
         else if (k < 31) op = ["duplicate"];
