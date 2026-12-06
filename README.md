@@ -22,7 +22,8 @@ converter, a server and a WebAssembly build.
 | `render`, `png`, `font_table` | Software renderer (8/9 px cells, iCE and blink frames, true colour, C64 background) and PNG writer/reader; the 60 bitmap fonts from the legacy app are built in. Checked by pixel-level unit tests and by eye on the app's own artwork (the JS renderer needs a browser canvas, so it cannot serve as an oracle) |
 | `formats`, CLI (`moebius2`) | Format dispatch by extension and a command-line tool: `convert` between ANSI / BIN / XBin / Ctrl-A / `.mob` / PNG, and `info` |
 | `icy`, `zstd` | IcyDraw reader (v0 and v1 layouts) with a dependency-free Zstandard decoder (checked on 56 frames from node's zstd, checksums verified); 24 generated `.icy` files match the JS reader |
-| ANSI animation (ansimation), APNG export, `.icy` writing | not yet |
+| `ansimation` | ESC[2J-separated frame detection and the stream writer with all reveal effects (instant, wipes, diagonal, starburst, scramble, checkerboard, inchworm, diff frames); 10 detection cases and 31 byte-exact streams match the JS |
+| APNG export, `.icy` writing | not yet |
 
 ## Target platforms
 
@@ -83,6 +84,7 @@ node tools/gen_formats_oracle.js /path/to/moebius  # BIN / XBin / Ctrl-A files a
 node tools/gen_doc_oracle.js /path/to/moebius      # .mob files, layer blending, edit operations
 node tools/gen_tdf_oracle.js /path/to/moebius      # synthetic TheDraw fonts + index
 node tools/gen_icy_oracle.js /path/to/moebius      # IcyDraw files (v0, v1, zstd)
+node tools/gen_anim_oracle.js /path/to/moebius     # ansimation detection + streams
 python3 tools/gen_font_table.py /path/to/moebius   # built-in fonts + name lookup
 ```
 

@@ -1,7 +1,7 @@
 //! Picking a reader or writer from a file name, and today's date for SAUCE records.
 
 use crate::document::{Document, EncodeOptions, FormatError};
-use crate::{ansi, ansi_encode, binary_text, ctrla, icy, mob, render, xbin};
+use crate::{ansi, ansi_encode, ansimation, binary_text, ctrla, icy, mob, render, xbin};
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +62,10 @@ pub fn read(bytes: &[u8], format: Format, columns: Option<usize>) -> Result<Docu
         Format::Bin => binary_text::parse(bytes)?,
         Format::XBin => xbin::parse(bytes)?,
         Format::CtrlA => ctrla::parse(bytes),
-        Format::Ansi => ansi::parse(bytes, &ansi::ParseOptions { columns }),
+        Format::Ansi => match ansimation::detect(bytes) {
+            Some(animated) => animated,
+            None => ansi::parse(bytes, &ansi::ParseOptions { columns }),
+        },
         Format::Icy => icy::parse(bytes)?,
         Format::Png => return Err(FormatError("PNG images cannot be opened as artwork".into())),
     };

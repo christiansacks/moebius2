@@ -10,6 +10,7 @@ mod palette_tables;
 
 pub mod ansi;
 pub mod ansi_encode;
+pub mod ansimation;
 pub mod binary_text;
 pub mod blend;
 pub mod ctrla;
