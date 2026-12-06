@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const {load} = require("./legacy_editor.js");
 const [root, out] = [process.argv[2], process.argv[3]];
-const {doc, brushes, toolbar, tools, mouse, palette, cursor} = load(root);
+const {doc, brushes, toolbar, tools, mouse, palette, cursor, ui_state, dom_state} = load(root);
 const SHAPES = ["line", "rect_filled", "rect_outline", "ellipse_filled", "ellipse_outline", "fill"];
 const SHAPE_MODE = {line: tools.modes.LINE, rect_filled: tools.modes.RECTANGLE_FILLED, rect_outline: tools.modes.RECTANGLE_OUTLINE, ellipse_filled: tools.modes.ELLIPSE_FILLED, ellipse_outline: tools.modes.ELLIPSE_OUTLINE, fill: tools.modes.FILL};
 
@@ -107,10 +107,9 @@ async function scenario(seed) {
             case "colorize_sides": toolbar.colorize_fg = a[0]; toolbar.colorize_bg = a[1]; break;
             case "shape": {
                 tools.start(SHAPE_MODE[a[0]]);
-                const button = a[7] ? 0 : 2;
-                mouse.start = {x: a[1], y: a[2], half_y: a[3]};
-                mouse.emit("down", a[1], a[2], a[3], true, button, a[8]);
-                if (a[0] !== "fill") mouse.emit("up", a[4], a[5], a[6], button);
+                const ev = (px, py, shift) => ({clientX: px, clientY: py, button: a[7] ? 0 : 2, shiftKey: shift, ctrlKey: false, altKey: false});
+                mouse.mouse_down(ev(a[1] * 8 + 4, a[3] * 8 + 4, a[8]));
+                if (a[0] !== "fill") mouse.mouse_up(ev(a[4] * 8 + 4, a[6] * 8 + 4, false));
                 break;
             }
             case "erase": doc.erase(a[0], a[1], a[2], a[3]); break;
@@ -140,6 +139,7 @@ async function scenario(seed) {
     // reset shared state
     toolbar.brush_size = 1; toolbar.custom_block_index = 176; toolbar.mode = 0; toolbar.colorize_fg = toolbar.colorize_bg = true; doc.mirror_mode = false;
     palette.fg = 7; palette.bg = 0;
+    mouse.end(); mouse.store(0, 0, 0); ui_state.zoom = 1; dom_state.left = 0; dom_state.top = 0;
     tools.emit("start", -1); tools.mode = undefined; cursor.hide(); cursor.start_editing_mode(); cursor.move_to(0, 0);
     return {seed, columns, rows, extended0, initial, ops, grids};
 }

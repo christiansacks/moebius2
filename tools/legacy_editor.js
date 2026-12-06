@@ -15,7 +15,7 @@ function load(root) {
     });
     const viewport = {scrollLeft: 0, scrollTop: 0, getBoundingClientRect: () => ({height: 96, width: 640})};
     const dom = ghost();
-    global.document = new Proxy(dom, {get: (t, k) => k === "getElementById" ? (id) => (id === "viewport" ? viewport : ghost()) : t[k]});
+    global.document = new Proxy(dom, {get: (t, k) => k === "getElementById" ? (id) => (id === "viewport" ? viewport : id === "canvas_container" ? {getBoundingClientRect: () => ({left: dom_state.left, top: dom_state.top})} : ghost()) : k === "addEventListener" ? (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); } : t[k]});
     global.window = ghost();
     global.navigator = {userAgent: "node"};
     global.requestAnimationFrame = () => 0;
@@ -25,8 +25,11 @@ function load(root) {
         modes: {SELECT: 0, BRUSH: 1, SHIFTER: 2, LINE: 3, RECTANGLE_OUTLINE: 4, RECTANGLE_FILLED: 5, ELLIPSE_OUTLINE: 6, ELLIPSE_FILLED: 7, FILL: 8, SAMPLE: 9, MOVE_REFERENCE: 10, FONT: 11},
         mode: undefined,
         start(m) { if (m == this.mode) return; this.previous_mode = this.mode; this.mode = m; this.emit("start", m); },
+        change_to_previous_mode() { if (this.previous_mode != undefined) this.start(this.previous_mode); },
     });
-    const mouse = Object.assign(new events.EventEmitter(), {start: {x: 0, y: 0, half_y: 0}, started: false, buttons: {LEFT: 0, MIDDLE: 1, RIGHT: 2}, record_start() {}, escape() {}});
+    const ui_state = {zoom: 1};
+    const dom_state = {left: 0, top: 0};
+    const listeners = {};
     const keyboard = Object.assign(new events.EventEmitter(), {insert_mode: false, overwrite_mode: false});
     const {palette_256} = require(path.join(app, "libtextmode", "palette.js"));
     let docref;
@@ -47,17 +50,16 @@ function load(root) {
         async paste_blocks() { return clip_state.paste ? JSON.parse(JSON.stringify(clip_state.paste)) : undefined; },
         async paste(x, y) { const b = await this.paste_blocks(); if (b) docref.place(b, x, y); },
     };
-    const toolbar = {on() {}, show_select() {}, show_brush() {}, show_sample() {}, set_sample() {}, change_custom_brush() {}, fkeys: [[]], fkey_index: 0, f_key(n) { return this.fkeys[this.fkey_index][n]; }, brush_size: 1, custom_block_index: 176, mode: 0, modes: {HALF_BLOCK: 0, CUSTOM_BLOCK: 1, SHADING_BLOCK: 2, REPLACE_COLOR: 3, BLINK: 4, COLORIZE: 5}, colorize_fg: true, colorize_bg: true};
+    const toolbar = {on() {}, show_select() {}, show_brush() {}, show_sample() {}, set_sample() {}, change_custom_brush(num) { if (this.mode != this.modes.CUSTOM_BLOCK) this.mode = this.modes.CUSTOM_BLOCK; this.custom_block_index = this.fkeys[this.fkey_index][num]; }, fkeys: [[]], fkey_index: 0, f_key(n) { return this.fkeys[this.fkey_index][n]; }, brush_size: 1, custom_block_index: 176, mode: 0, modes: {HALF_BLOCK: 0, CUSTOM_BLOCK: 1, SHADING_BLOCK: 2, REPLACE_COLOR: 3, BLINK: 4, COLORIZE: 5}, colorize_fg: true, colorize_bg: true};
     const stubs = {
         electron: ghost(),
         "../senders": {on() {}, send() {}, send_sync() {}, msg_box() { return 0; }},
         "./ui/chat": ghost(),
-        "../ui/ui": {toolbar, tools, statusbar: ghost()},
+        "../ui/ui": {toolbar, tools, statusbar: ghost(), zoom_in() {}, zoom_out() {}, actual_size() {}, get_canvas_zoom: () => ui_state.zoom},
         "./clipboard": clipboard,
-        "../input/mouse": mouse,
         "../input/keyboard": keyboard,
         "../palette": palette,
-        "./overlay": {Overlay: class { destroy() {} update() {} fill_style() {} fill_rect() {} background_color() {} }},
+        "./overlay": {Overlay: class { destroy() {} update() {} fill_style() {} fill_rect() {} background_color() {} hide() {} show() {} }},
     };
     const original = Module._load;
     Module._load = function (request, parent, isMain) {
@@ -80,13 +82,15 @@ function load(root) {
     const brushes = require(path.join(app, "document", "tools", "brushes.js"));
     docref = doc;
     const T = path.join(app, "document", "tools");
-    for (const f of ["line", "rectangle_filled", "rectangle_outline", "ellipse_filled", "ellipse_outline", "fill"]) require(path.join(T, f + ".js"));
+    // Same order as app/controller.js: handler order decides what happens when one tool switches
+    // to another in the middle of a pointer event.
     const cursor = require(path.join(T, "cursor.js"));
-    require(path.join(T, "select.js"));
+    for (const f of ["select", "brush", "shifter", "line", "rectangle_filled", "rectangle_outline", "ellipse_filled", "ellipse_outline", "fill", "sample"]) require(path.join(T, f + ".js"));
+    const mouse = require(path.join(app, "document", "input", "mouse.js"));
     Module._load = original;
     // Rendering (fonts, canvases) is irrelevant to the cell edits under test.
     doc.ready = () => {};
-    return {doc, brushes, toolbar, L, tools, mouse, palette, cursor, keyboard, clip_state};
+    return {doc, brushes, toolbar, L, tools, mouse, palette, cursor, keyboard, clip_state, ui_state, dom_state, listeners};
 }
 
 module.exports = {load};

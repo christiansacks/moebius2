@@ -4,7 +4,7 @@
 use libtextmode::document::{Block, Document};
 use libtextmode::json::{self, Value};
 use libtextmode::palette::Rgb;
-use moebius2_editor::{Editor, Ext, Mode, Press, Pt, Tool};
+use moebius2_editor::{Editor, Ext, Mode, Pointer, Tool};
 
 fn num(v: &Value) -> i64 {
     v.as_f64().expect("number") as i64
@@ -214,11 +214,6 @@ fn apply(ed: &mut Editor, op: &[Value]) {
         }
         "shape" => {
             let tool = a[0].as_str().unwrap();
-            let pt = |i: usize| Pt {
-                x: n(i),
-                y: n(i + 1),
-                half_y: n(i + 2),
-            };
             ed.start_tool(match tool {
                 "line" => Tool::Line,
                 "rect_filled" => Tool::RectangleFilled,
@@ -227,20 +222,17 @@ fn apply(ed: &mut Editor, op: &[Value]) {
                 "ellipse_outline" => Tool::EllipseOutline,
                 _ => Tool::Fill,
             });
-            let press = Press {
-                left: b(7),
-                shift: b(8),
+            let ev = |px: i64, py: i64, shift: bool| Pointer {
+                x: (px * 8 + 4) as f64,
+                y: (py * 8 + 4) as f64,
+                button: if b(7) { 0 } else { 2 },
+                shift,
+                ctrl: false,
+                alt: false,
             };
-            match tool {
-                "line" => ed.tool_line(pt(1), pt(4), press),
-                "rect_filled" => ed.tool_rectangle_filled(pt(1), pt(4), press),
-                "rect_outline" => ed.tool_rectangle_outline(pt(1), pt(4), press),
-                "ellipse_filled" => ed.tool_ellipse_filled(pt(1), pt(4), press),
-                "ellipse_outline" => ed.tool_ellipse_outline(pt(1), pt(4), press),
-                "fill" => {
-                    ed.tool_fill(pt(1), press, true);
-                }
-                other => panic!("unknown tool {other}"),
+            ed.pointer_down(ev(n(1), n(3), b(8)));
+            if tool != "fill" {
+                ed.pointer_up(ev(n(4), n(6), false));
             }
         }
         "erase" => ed.erase(n(0), n(1), n(2), n(3)),

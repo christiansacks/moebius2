@@ -4,7 +4,8 @@ const fs = require("fs");
 const path = require("path");
 const {load} = require("./legacy_editor.js");
 const [root, out] = [process.argv[2], process.argv[3]];
-const {doc, toolbar, tools, mouse, palette, cursor, keyboard, clip_state} = load(root);
+const {doc, toolbar, tools, mouse, palette, cursor, keyboard, clip_state, ui_state, dom_state} = load(root);
+const ev = (x, y, button = 0, shift = false) => ({clientX: x * 8 + 4, clientY: y * 16 + 8, button, shiftKey: shift, ctrlKey: false, altKey: false});
 
 function rng(seed) {
     let a = seed >>> 0;
@@ -43,13 +44,15 @@ async function scenario(seed) {
     cursor.selection = {sx: 0, sy: 0, dx: 0, dy: 0};
     keyboard.insert_mode = false; keyboard.overwrite_mode = false;
     clip_state.copied = null; clip_state.paste = null;
-    mouse.x = 0; mouse.y = 0;
+    toolbar.mode = 0; toolbar.custom_block_index = 176; toolbar.brush_size = 1; toolbar.colorize_fg = toolbar.colorize_bg = true;
+    mouse.end(); mouse.store(0, 0, 0); ui_state.zoom = 1; dom_state.left = 0; dom_state.top = 0;
     const fkeys = Array.from({length: 12}, () => CODES[ri(CODES.length)]);
     toolbar.fkeys = [fkeys];
     const extended0 = !!doc.extended_colors;
     const initial = grid();
     if (r() < 0.8) tools.start(tools.modes.SELECT);
     const start = snap();
+    let last_grid = start.grid.join("|");
     const ops = [], steps = [];
     const n = 15 + ri(30);
     const sel_ok = () => cursor.selection.dx !== undefined && cursor.selection.dy !== undefined;
@@ -64,7 +67,7 @@ async function scenario(seed) {
         const top_ok = buf.length && buf[buf.length - 1].type === 0;
         const direct = (op[0] === "cursor" && (op[1] === "stamp" || op[1] === "place") && cursor.operation_blocks && cursor.operation_blocks.is_move_operation)
             || (op[0] === "clipboard" && op[1] === "paste" && false);
-        if (direct && !top_ok) { ops.push(["start_undo"]); doc.start_undo(); steps.push(snap()); }
+        if (direct && !top_ok) { ops.push(["start_undo"]); doc.start_undo(); const sn = snap(); const key = sn.grid.join("|"); if (key === last_grid) sn.grid = null; else last_grid = key; steps.push(sn); }
         ops.push(op);
         const [name, a1, a2, a3, a4] = op;
         switch (name) {
@@ -81,7 +84,9 @@ async function scenario(seed) {
             case "tool_select": tools.start(tools.modes.SELECT); break;
             case "tool_other": tools.start(a1); break;
             case "select_all": keyboard.emit("select_all"); break;
-            case "mouse": mouse.x = a2; mouse.y = a3; if (a1 === "down") mouse.emit("down", a2, a3, a3 * 2, a4, 0, false); else mouse.emit(a1, a2, a3, a3 * 2, 0); break;
+            case "mdown": mouse.mouse_down(ev(a1, a2)); break;
+            case "mmove": mouse.mouse_move(ev(a1, a2)); break;
+            case "mup": mouse.mouse_up(ev(a1, a2)); break;
             case "escape": keyboard.emit("escape"); break;
             case "cursor": {
                 const m = a1;
@@ -104,7 +109,7 @@ async function scenario(seed) {
             case "attr": cursor.attribute_under_cursor(); break;
             case "undo_redo": if (a1 === "undo") doc.undo(); else doc.redo(); break;
         }
-        steps.push(snap());
+        const sn = snap(); const key = sn.grid.join("|"); if (key === last_grid) sn.grid = null; else last_grid = key; steps.push(sn);
     };
     for (let i = 0; i < n; i++) {
         const k = ri(60);
@@ -123,7 +128,11 @@ async function scenario(seed) {
         else if (k < 38) op = ["tool_select"];
         else if (k < 39) op = ["tool_other", [tools.modes.BRUSH, tools.modes.SHIFTER, tools.modes.FILL][ri(3)]];
         else if (k < 40) op = ["select_all"];
-        else if (k < 46) { const kind = ["down", "to", "to", "move"][ri(4)]; const legal = r() < 0.85; op = ["mouse", kind, legal || kind !== "down" ? ri(columns) : ri(columns + 2) - 1, legal || kind !== "down" ? ri(rows) : ri(rows + 2) - 1, legal]; if (kind !== "down" && r() < 0.3) { op[2] = ri(columns + 4) - 2; op[3] = ri(rows + 4) - 2; } }
+        else if (k < 46) {
+            const kind = ["mdown", "mmove", "mmove", "mup"][ri(4)];
+            const wide = r() < 0.25;
+            op = [kind, wide ? ri(columns + 4) - 2 : ri(columns), wide ? ri(rows + 4) - 2 : ri(rows)];
+        }
         else if (k < 48) op = ["escape"];
         else if (k < 51) {
             const m = ["erase", "fill", "copy_block", "move_block", "rotate", "flip_x", "flip_y", "center", "deselect", "stamp", "place", "transparent", "over", "underneath"][ri(14)];
@@ -144,7 +153,7 @@ async function scenario(seed) {
             if (needs_op && ["stamp", "place"].includes(m) && r() < 0.7) {
                 if (r() < 0.5) prep.push(["cursor", "underneath", true]);
                 if (r() < 0.4) prep.push(["cursor", ["transparent", "over", "underneath"][ri(3)], r() < 0.7]);
-                prep.push(["mouse", "move", ri(columns), ri(rows), true]);
+                prep.push(["mmove", ri(columns), ri(rows)]);
             } else if (needs_op && ["transparent", "over", "underneath"].includes(m) && r() < 0.5) {
                 prep.push(["cursor", ["transparent", "over", "underneath"][ri(3)], r() < 0.7]);
             }
@@ -162,7 +171,7 @@ async function scenario(seed) {
         else if (k < 57) op = ["line_cmd", ["left_justify_line", "right_justify_line", "center_line", "erase_line", "erase_to_start_of_line", "erase_to_end_of_line", "erase_column", "erase_to_start_of_column", "erase_to_end_of_column"][ri(9)]];
         else if (k < 58) op = ["rowcol", ["insert_row", "delete_row", "insert_column", "delete_column", "scroll_canvas_up", "scroll_canvas_down", "scroll_canvas_left", "scroll_canvas_right"][ri(8)]];
         else if (k < 59) { const c = ri(16), d = ri(16); op = ["palette", c, d, ext && r() < 0.3 ? 16 + ri(240) : null, ext && r() < 0.3 ? {r: ri(256), g: ri(256), b: ri(256)} : null]; }
-        else { op = ri(3) === 0 ? ["attr"] : ["undo_redo", r() < 0.6 ? "undo" : "redo"]; if (op[0] === "attr") { mouse.x = ri(columns); mouse.y = ri(rows); op.push(mouse.x, mouse.y); } }
+        else { op = ri(3) === 0 ? ["attr"] : ["undo_redo", r() < 0.6 ? "undo" : "redo"]; }
 
         for (const pre of prep) await exec(pre);
         await exec(op);

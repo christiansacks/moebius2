@@ -4,7 +4,7 @@
 use libtextmode::document::{Block, Document};
 use libtextmode::json::{self, Value};
 use libtextmode::palette::Rgb;
-use moebius2_editor::{Clip, CursorMode, Editor, LineCommand, MoveKey, Press, Pt, ScrollDir, Tool};
+use moebius2_editor::{Clip, CursorMode, Editor, LineCommand, MoveKey, Pointer, ScrollDir, Tool};
 
 fn num(v: &Value) -> i64 {
     v.as_f64().expect("number") as i64
@@ -127,12 +127,27 @@ fn tool_id(t: Option<Tool>) -> Option<i64> {
     })
 }
 
-fn check(ed: &Editor, want: &Value, ctx: &str) {
+fn check(ed: &Editor, want: &Value, ctx: &str, prev_grid: &mut Option<Vec<String>>) {
     let cols = ed.doc.columns as i64;
     let grid: Vec<String> = (0..ed.doc.columns * ed.doc.rows)
         .map(|i| cell_str(&ed.at(i as i64 % cols, i as i64 / cols).unwrap()))
         .collect();
-    assert_eq!(grid, strings(want.get("grid").unwrap()), "grid {ctx}");
+    let Some(want_grid) = want
+        .get("grid")
+        .and_then(|g| g.as_array().map(|_| strings(g)))
+        .or_else(|| prev_grid.clone())
+    else {
+        panic!("no grid {ctx}")
+    };
+    *prev_grid = Some(want_grid.clone());
+    let diffs: Vec<String> = grid
+        .iter()
+        .zip(&want_grid)
+        .enumerate()
+        .filter(|(_, (a, b))| a != b)
+        .map(|(i, (a, b))| format!("cell {i}: got {a} want {b}"))
+        .collect();
+    assert!(diffs.is_empty(), "grid {ctx}: {diffs:?}");
     let wc = want.get("cursor").unwrap();
     let mode = match ed.cursor.mode {
         CursorMode::Editing => 0,
@@ -248,7 +263,8 @@ fn cursor_sessions_match_legacy_editor() {
         if !matches!(start.get("tool").unwrap(), Value::Null) {
             ed.start_tool(Tool::Select);
         }
-        check(&ed, start, &format!("seed {seed} start"));
+        let mut prev_grid: Option<Vec<String>> = None;
+        check(&ed, start, &format!("seed {seed} start"), &mut prev_grid);
         let mut paste: Option<Clip> = None;
         let ops = s.get("ops").unwrap().as_array().unwrap();
         let steps = s.get("steps").unwrap().as_array().unwrap();
@@ -263,7 +279,7 @@ fn cursor_sessions_match_legacy_editor() {
                 "move" => ed.cursor_key(move_key(a[0].as_str().unwrap()), 6),
                 "new_line" => ed.new_line(),
                 "key" => ed.key_typed(n(0) as u8),
-                "fkey" => ed.f_key(n(0) as usize),
+                "fkey" => ed.f_key_pressed(n(0) as usize),
                 "backspace" => ed.backspace(),
                 "delete_key" => ed.delete_key(),
                 "insert_mode" => ed.insert_mode = a[0].as_bool().unwrap(),
@@ -279,30 +295,24 @@ fn cursor_sessions_match_legacy_editor() {
                     _ => Tool::Fill,
                 }),
                 "select_all" => ed.select_all(),
-                "mouse" => {
-                    let (x, y) = (n(1), n(2));
-                    match a[0].as_str().unwrap() {
-                        "down" => {
-                            let at = Pt {
-                                x,
-                                y,
-                                half_y: y * 2,
-                            };
-                            ed.mouse_down(
-                                at,
-                                a[3].as_bool().unwrap(),
-                                Press {
-                                    left: true,
-                                    shift: false,
-                                },
-                                true,
-                            );
+                "mdown" | "mmove" | "mup" => {
+                    let ev = Pointer {
+                        x: (n(0) * 8 + 4) as f64,
+                        y: (n(1) * 16 + 8) as f64,
+                        button: 0,
+                        shift: false,
+                        ctrl: false,
+                        alt: false,
+                    };
+                    match name {
+                        "mdown" => {
+                            ed.pointer_down(ev);
                         }
-                        "to" => ed.select_mouse_to(x, y),
-                        _ => ed.select_mouse_move(x, y),
+                        "mmove" => ed.pointer_move(ev),
+                        _ => ed.pointer_up(ev),
                     }
                 }
-                "escape" => ed.select_escape(),
+                "escape" => ed.escape_key(),
                 "cursor" => match a[0].as_str().unwrap() {
                     "erase" => ed.erase_selection(),
                     "fill" => ed.fill_selection(),
@@ -367,7 +377,7 @@ fn cursor_sessions_match_legacy_editor() {
                         ed.set_truecolor_bg(g("r"), g("g"), g("b"));
                     }
                 }
-                "attr" => ed.attribute_under_cursor((n(0), n(1))),
+                "attr" => ed.attribute_under_cursor(),
                 "undo_redo" => {
                     if a[0].as_str().unwrap() == "undo" {
                         ed.undo()
@@ -384,6 +394,7 @@ fn cursor_sessions_match_legacy_editor() {
                     "seed {seed} op {i} {}",
                     json::write(&Value::Arr(op.to_vec()))
                 ),
+                &mut prev_grid,
             );
             total += 1;
         }

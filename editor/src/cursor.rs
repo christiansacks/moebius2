@@ -77,12 +77,23 @@ impl Editor {
         if self.tool == Some(tool) {
             return;
         }
+        self.previous_tool = self.tool;
         self.tool = Some(tool);
+        if tool != Tool::Brush {
+            self.tab_held_down = false;
+        }
         if tool == Tool::Select {
             self.start_editing_mode();
             self.cursor.hidden = false;
         } else {
             self.cursor.hidden = true;
+        }
+    }
+
+    /// Go back to the tool used before the current one (the Sample tool does this after picking).
+    pub fn change_to_previous_tool(&mut self) {
+        if let Some(t) = self.previous_tool {
+            self.start_tool(t);
         }
     }
 
@@ -608,30 +619,27 @@ impl Editor {
     }
 
     /// Pick up the colours of the cell under the cursor (or the mouse, when the cursor is hidden).
-    pub fn attribute_under_cursor(&mut self, mouse: (i64, i64)) {
+    pub fn attribute_under_cursor(&mut self) {
         let (x, y) = if self.cursor.hidden {
-            mouse
+            (self.mouse.x, self.mouse.y)
         } else {
             (self.cursor.x, self.cursor.y)
         };
-        let Some(b) = self.at(x, y) else { return };
-        if b.fg_idx.is_some() || b.fg_rgb.is_some() {
-            match (b.fg_idx, b.fg_rgb) {
-                (Some(i), _) => self.set_extended_fg(i),
-                (None, Some(c)) => self.set_truecolor_fg(c.r, c.g, c.b),
-                _ => {}
-            }
-        } else {
-            self.set_fg(b.fg);
+        if let Some(b) = self.at(x, y) {
+            self.pick_colors_from(&b);
         }
-        if b.bg_idx.is_some() || b.bg_rgb.is_some() {
-            match (b.bg_idx, b.bg_rgb) {
-                (Some(i), _) => self.set_extended_bg(i),
-                (None, Some(c)) => self.set_truecolor_bg(c.r, c.g, c.b),
-                _ => {}
-            }
-        } else {
-            self.set_bg(b.bg);
+    }
+
+    pub(crate) fn pick_colors_from(&mut self, b: &libtextmode::document::Block) {
+        match (b.fg_idx, b.fg_rgb) {
+            (Some(i), _) => self.set_extended_fg(i),
+            (None, Some(c)) => self.set_truecolor_fg(c.r, c.g, c.b),
+            _ => self.set_fg(b.fg),
+        }
+        match (b.bg_idx, b.bg_rgb) {
+            (Some(i), _) => self.set_extended_bg(i),
+            (None, Some(c)) => self.set_truecolor_bg(c.r, c.g, c.b),
+            _ => self.set_bg(b.bg),
         }
     }
 
@@ -642,9 +650,13 @@ impl Editor {
             return;
         }
         match self.cursor.mode {
-            CursorMode::Editing => self.move_to(x, y),
+            CursorMode::Editing => {
+                self.record_start();
+                self.move_to(x, y);
+            }
             CursorMode::Selection => {
                 self.start_editing_mode();
+                self.record_start();
                 self.move_to(x, y);
             }
             CursorMode::Operation => {

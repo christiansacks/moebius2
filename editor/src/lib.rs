@@ -10,6 +10,7 @@
 pub mod brushes;
 mod cursor;
 mod halfblock;
+mod mouse;
 mod ops;
 pub mod tools;
 mod undo;
@@ -19,6 +20,7 @@ use libtextmode::document::{Block, Document, BLANK};
 use libtextmode::edit::flip_code_x;
 use libtextmode::layers::{composite_cell_at, make_layer};
 use libtextmode::palette::Rgb;
+pub use mouse::{Button, Mouse, Pointer, PointerOutcome, View};
 pub use ops::Clip;
 pub use tools::{Colors, Mode, Press, Pt};
 use undo::Chunk;
@@ -75,6 +77,13 @@ pub struct Editor {
     pub fkeys: [u8; 12],
     /// The last block copied or cut (what the system clipboard holds).
     pub clipboard: Option<Clip>,
+    pub mouse: Mouse,
+    pub view: View,
+    pub(crate) previous_tool: Option<Tool>,
+    pub(crate) shape_clear: bool,
+    pub(crate) tab_held_down: bool,
+    pub(crate) last_xy: Option<Pt>,
+    pub(crate) pending_fill: Option<(Pt, Press)>,
     /// Edits waiting to be sent: `(x, y, block)`.
     pub outbox: Vec<(usize, usize, Block)>,
     /// Where undo/redo last asked the text cursor to go (taken by the cursor logic).
@@ -102,6 +111,13 @@ impl Editor {
             overwrite_mode: false,
             fkeys: [0; 12],
             clipboard: None,
+            mouse: Mouse::default(),
+            view: View::default(),
+            previous_tool: None,
+            shape_clear: false,
+            tab_held_down: false,
+            last_xy: None,
+            pending_fill: None,
             outbox: Vec::new(),
             undo_cursor: None,
             undo: Vec::new(),
@@ -139,6 +155,15 @@ impl Editor {
     pub fn reset_undos(&mut self) {
         self.undo.clear();
         self.redo.clear();
+    }
+
+    /// Number of undo steps / redo steps currently stored.
+    pub fn undo_depth(&self) -> usize {
+        self.undo.len()
+    }
+
+    pub fn redo_depth(&self) -> usize {
+        self.redo.len()
     }
 
     pub fn can_undo(&self) -> bool {
