@@ -1,0 +1,302 @@
+//! The editing engine behind the Moebius2 client: what the drawing tools do to a document, the
+//! undo history, mirror mode, and the list of edits to send to a collaboration server.
+//!
+//! There is no UI here. A front end turns pointer and key events into calls on [`Editor`] and
+//! paints the result. Every behaviour is checked against the legacy JavaScript (`app/document`)
+//! by replaying the same operations; see `tools/gen_editor_oracle.js`.
+
+#![allow(clippy::too_many_arguments)]
+
+pub mod brushes;
+mod halfblock;
+mod undo;
+
+use libtextmode::document::{Block, Document, BLANK};
+use libtextmode::edit::flip_code_x;
+use libtextmode::layers::{composite_cell_at, make_layer};
+use libtextmode::palette::Rgb;
+use undo::Chunk;
+pub use undo::CursorUndo;
+
+/// The optional extended-colour fields of a cell (256-colour index and true-colour RGB).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Ext {
+    pub fg_rgb: Option<Rgb>,
+    pub bg_rgb: Option<Rgb>,
+    pub fg_idx: Option<u32>,
+    pub bg_idx: Option<u32>,
+}
+
+impl Ext {
+    pub const NONE: Ext = Ext {
+        fg_rgb: None,
+        bg_rgb: None,
+        fg_idx: None,
+        bg_idx: None,
+    };
+
+    pub fn of(b: &Block) -> Ext {
+        Ext {
+            fg_rgb: b.fg_rgb,
+            bg_rgb: b.bg_rgb,
+            fg_idx: b.fg_idx,
+            bg_idx: b.bg_idx,
+        }
+    }
+}
+
+pub struct Editor {
+    pub doc: Document,
+    pub active_layer: usize,
+    pub mirror_mode: bool,
+    /// Side length of the square brush (1 = a single cell).
+    pub brush_size: i64,
+    /// Character the custom-block brush paints (an F-key's character).
+    pub custom_block_index: u8,
+    /// Whether edits are also queued for a collaboration server.
+    pub collaborating: bool,
+    /// Edits waiting to be sent: `(x, y, block)`.
+    pub outbox: Vec<(usize, usize, Block)>,
+    undo: Vec<Chunk>,
+    redo: Vec<Chunk>,
+}
+
+impl Editor {
+    pub fn new(doc: Document) -> Editor {
+        Editor {
+            doc,
+            active_layer: 0,
+            mirror_mode: false,
+            brush_size: 1,
+            custom_block_index: 176,
+            collaborating: false,
+            outbox: Vec::new(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+        }
+    }
+
+    fn layered(&self) -> bool {
+        self.doc.layers.len() > 1
+    }
+
+    fn extended(&self) -> bool {
+        self.doc.extended_colors.unwrap_or(false)
+    }
+
+    /// The (composited) cell at a position, or `None` outside the canvas.
+    pub fn at(&self, x: i64, y: i64) -> Option<Block> {
+        if x < 0 || y < 0 || x >= self.doc.columns as i64 || y >= self.doc.rows as i64 {
+            return None;
+        }
+        self.doc
+            .data
+            .get(y as usize * self.doc.columns + x as usize)
+            .copied()
+    }
+
+    // ---- undo ----
+
+    /// Begin a new undo step; later edits are recorded into it. Clears the redo history.
+    pub fn start_undo(&mut self) {
+        self.redo.clear();
+        self.undo.push(Chunk::Individual(Vec::new()));
+    }
+
+    pub fn reset_undos(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    /// Whether the newest undo step already holds a change to this cell.
+    pub fn latest_undo_has_block(&self, x: usize, y: usize) -> bool {
+        match self.undo.last() {
+            Some(Chunk::Individual(cells)) => cells.iter().any(|c| c.x == x && c.y == y),
+            None => false,
+        }
+    }
+
+    pub fn undo(&mut self) {
+        if let Some(Chunk::Individual(cells)) = self.undo.pop() {
+            let redos = self.swap_cells(&cells);
+            self.redo.push(Chunk::Individual(redos));
+        }
+    }
+
+    pub fn redo(&mut self) {
+        if let Some(Chunk::Individual(cells)) = self.redo.pop() {
+            let undos = self.swap_cells(&cells);
+            self.undo.push(Chunk::Individual(undos));
+        }
+    }
+
+    /// Apply a recorded step in reverse order, returning the inverse step.
+    fn swap_cells(&mut self, cells: &[undo::UndoCell]) -> Vec<undo::UndoCell> {
+        let mut inverse = Vec::with_capacity(cells.len());
+        for c in cells.iter().rev() {
+            let i = self.doc.columns * c.y + c.x;
+            if self.layered() {
+                let layer = &mut self.doc.layers[self.active_layer].data;
+                let cur = layer[i];
+                inverse.push(match cur {
+                    Some(b) => undo::UndoCell {
+                        x: c.x,
+                        y: c.y,
+                        block: b,
+                        transparent: false,
+                        cursor: c.cursor,
+                    },
+                    None => undo::UndoCell {
+                        x: c.x,
+                        y: c.y,
+                        block: BLANK,
+                        transparent: true,
+                        cursor: c.cursor,
+                    },
+                });
+                layer[i] = if c.transparent { None } else { Some(c.block) };
+                let composited = composite_cell_at(&self.doc.layers, i, self.extended());
+                self.doc.data[i] = composited;
+                self.queue(c.x, c.y, composited);
+            } else {
+                let cur = self.doc.data[i];
+                inverse.push(undo::UndoCell {
+                    x: c.x,
+                    y: c.y,
+                    block: cur,
+                    transparent: false,
+                    cursor: c.cursor,
+                });
+                self.doc.data[i] = c.block;
+                if self.doc.layers.len() == 1 {
+                    self.doc.layers[0].data[i] = Some(c.block);
+                }
+                self.queue(c.x, c.y, c.block);
+            }
+        }
+        inverse
+    }
+
+    fn record(
+        &mut self,
+        x: usize,
+        y: usize,
+        block: Block,
+        transparent: bool,
+        cursor: Option<CursorUndo>,
+    ) {
+        if self.undo.is_empty() {
+            self.start_undo();
+        }
+        if let Some(Chunk::Individual(cells)) = self.undo.last_mut() {
+            cells.push(undo::UndoCell {
+                x,
+                y,
+                block,
+                transparent,
+                cursor,
+            });
+        }
+    }
+
+    fn queue(&mut self, x: usize, y: usize, block: Block) {
+        if self.collaborating {
+            self.outbox.push((x, y, block));
+        }
+    }
+
+    // ---- layers ----
+
+    /// Add an empty layer on top and make it the active one (clears undo, like the legacy editor).
+    pub fn add_layer(&mut self, name: Option<&str>) {
+        if self.doc.layers.is_empty() {
+            // Single-layer documents carry no layer list; the flat data becomes the Background.
+            let mut bg = make_layer("Background", self.doc.columns, self.doc.rows);
+            bg.data = self.doc.data.iter().map(|b| Some(*b)).collect();
+            self.doc.layers.push(bg);
+        }
+        let name = name.map_or_else(
+            || format!("Layer {}", self.doc.layers.len() + 1),
+            str::to_string,
+        );
+        let layer = make_layer(&name, self.doc.columns, self.doc.rows);
+        if self.doc.layers.len() == 1 {
+            self.doc.data = self.doc.layers[0]
+                .data
+                .iter()
+                .map(|c| c.unwrap_or(BLANK))
+                .collect();
+        }
+        self.doc.layers.push(layer);
+        self.active_layer = self.doc.layers.len() - 1;
+        self.reset_undos();
+    }
+
+    // ---- editing primitives ----
+
+    /// Set one cell. `cursor` carries the text cursor's before/after position for the undo step.
+    /// With mirror mode on, the horizontally opposite cell is set to the mirrored character.
+    #[allow(clippy::too_many_arguments)]
+    pub fn change_data(
+        &mut self,
+        x: i64,
+        y: i64,
+        code: u8,
+        fg: u8,
+        bg: u8,
+        cursor: Option<CursorUndo>,
+        mirrored: bool,
+        ext: Ext,
+    ) {
+        if x < 0 || y < 0 || x >= self.doc.columns as i64 || y >= self.doc.rows as i64 {
+            return;
+        }
+        let (ux, uy) = (x as usize, y as usize);
+        let i = self.doc.columns * uy + ux;
+        let block = Block {
+            code,
+            fg,
+            bg,
+            fg_rgb: ext.fg_rgb,
+            bg_rgb: ext.bg_rgb,
+            fg_idx: ext.fg_idx,
+            bg_idx: ext.bg_idx,
+        };
+        if self.layered() {
+            let prev = self.doc.layers[self.active_layer].data[i];
+            match prev {
+                Some(p) => self.record(ux, uy, p, false, cursor),
+                None => self.record(ux, uy, BLANK, true, cursor),
+            }
+            self.doc.layers[self.active_layer].data[i] = Some(block);
+            let composited = composite_cell_at(&self.doc.layers, i, self.extended());
+            self.doc.data[i] = composited;
+            self.queue(ux, uy, block);
+        } else {
+            let prev = self.doc.data[i];
+            self.record(ux, uy, prev, false, cursor);
+            self.doc.data[i] = block;
+            if self.doc.layers.len() == 1 {
+                self.doc.layers[0].data[i] = Some(block);
+            }
+            self.queue(ux, uy, block);
+        }
+        if self.mirror_mode && mirrored {
+            let columns = self.doc.columns as i64;
+            let opposing = columns / 2 - (x - (columns + 1) / 2) - 1;
+            self.change_data(opposing, y, flip_code_x(code), fg, bg, None, false, ext);
+        }
+    }
+
+    pub fn clear_at(&mut self, x: i64, y: i64, cursor: Option<CursorUndo>) {
+        self.change_data(x, y, 32, 7, 0, cursor, true, Ext::NONE);
+    }
+}

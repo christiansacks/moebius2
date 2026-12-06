@@ -1,5 +1,5 @@
 [workspace]
-members = ["libtextmode", "cli", "wasm", "server"]
+members = ["libtextmode", "cli", "wasm", "server", "editor"]
 resolver = "2"
 exclude = ["gui"]
 

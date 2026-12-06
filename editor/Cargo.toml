@@ -1,0 +1,13 @@
+[package]
+name = "moebius2-editor"
+description = "UI-free editing engine for Moebius2: drawing tools, undo/redo and the state around them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "moebius2_editor"
+path = "src/lib.rs"
+
+[dependencies]
+libtextmode = { path = "../libtextmode" }

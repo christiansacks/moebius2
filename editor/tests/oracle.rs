@@ -1,0 +1,259 @@
+//! Replays editing sessions recorded from the legacy JavaScript editor
+//! (`tools/gen_editor_oracle.js`) and checks the canvas after every operation.
+
+use libtextmode::document::{Block, Document};
+use libtextmode::json::{self, Value};
+use libtextmode::palette::Rgb;
+use moebius2_editor::{Editor, Ext};
+
+fn num(v: &Value) -> i64 {
+    v.as_f64().expect("number") as i64
+}
+
+fn opt_rgb(v: &Value) -> Option<Rgb> {
+    match v {
+        Value::Null => None,
+        o => Some(Rgb {
+            r: num(o.get("r").unwrap()) as u8,
+            g: num(o.get("g").unwrap()) as u8,
+            b: num(o.get("b").unwrap()) as u8,
+        }),
+    }
+}
+
+fn opt_idx(v: &Value) -> Option<u32> {
+    match v {
+        Value::Null => None,
+        o => Some(num(o) as u32),
+    }
+}
+
+fn opt_col(v: &Value) -> Option<u8> {
+    match v {
+        Value::Null => None,
+        o => Some(num(o) as u8),
+    }
+}
+
+fn cell_str(b: &Block) -> String {
+    let rgb = |c: Option<Rgb>| c.map_or("-".to_string(), |c| format!("{}.{}.{}", c.r, c.g, c.b));
+    let idx = |c: Option<u32>| c.map_or("-".to_string(), |c| c.to_string());
+    format!(
+        "{}/{}/{}/{}/{}/{}/{}",
+        b.code,
+        b.fg,
+        b.bg,
+        rgb(b.fg_rgb),
+        rgb(b.bg_rgb),
+        idx(b.fg_idx),
+        idx(b.bg_idx)
+    )
+}
+
+fn parse_cell(s: &str) -> Option<Block> {
+    if s == "null" {
+        return None;
+    }
+    let p: Vec<&str> = s.split('/').collect();
+    let rgb = |t: &str| {
+        if t == "-" {
+            None
+        } else {
+            let n: Vec<u8> = t.split('.').map(|x| x.parse().unwrap()).collect();
+            Some(Rgb {
+                r: n[0],
+                g: n[1],
+                b: n[2],
+            })
+        }
+    };
+    let idx = |t: &str| {
+        if t == "-" {
+            None
+        } else {
+            Some(t.parse().unwrap())
+        }
+    };
+    Some(Block {
+        code: p[0].parse().unwrap(),
+        fg: p[1].parse().unwrap(),
+        bg: p[2].parse().unwrap(),
+        fg_rgb: rgb(p[3]),
+        bg_rgb: rgb(p[4]),
+        fg_idx: idx(p[5]),
+        bg_idx: idx(p[6]),
+    })
+}
+
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s.as_str().unwrap().to_string())
+        .collect()
+}
+
+fn snapshot(ed: &Editor) -> (Vec<Vec<String>>, Option<Vec<String>>) {
+    let cols = ed.doc.columns as i64;
+    let top: Vec<String> = (0..ed.doc.columns * ed.doc.rows)
+        .map(|i| cell_str(&ed.at(i as i64 % cols, i as i64 / cols).unwrap()))
+        .collect();
+    if ed.doc.layers.len() > 1 {
+        let layers = ed
+            .doc
+            .layers
+            .iter()
+            .map(|l| {
+                l.data
+                    .iter()
+                    .map(|c| c.as_ref().map_or("null".to_string(), cell_str))
+                    .collect()
+            })
+            .collect();
+        (layers, Some(top))
+    } else {
+        (vec![top], None)
+    }
+}
+
+fn apply(ed: &mut Editor, op: &[Value]) {
+    let name = op[0].as_str().unwrap();
+    let a = &op[1..];
+    let n = |i: usize| num(&a[i]);
+    let b = |i: usize| a[i].as_bool().unwrap();
+    let c8 = |i: usize| num(&a[i]) as u8;
+    match name {
+        "start_undo" => ed.start_undo(),
+        "undo" => ed.undo(),
+        "redo" => ed.redo(),
+        "brush_size" => ed.brush_size = n(0),
+        "custom_index" => ed.custom_block_index = c8(0),
+        "mirror" => ed.mirror_mode = b(0),
+        "add_layer" => ed.add_layer(None),
+        "half_block_line" => ed.half_block_line(
+            n(0),
+            n(1),
+            n(2),
+            n(3),
+            c8(4),
+            b(5),
+            opt_rgb(&a[6]),
+            opt_idx(&a[7]),
+        ),
+        "custom_block_line" => {
+            let ext = Ext {
+                fg_rgb: opt_rgb(&a[7]),
+                fg_idx: opt_idx(&a[8]),
+                ..Ext::NONE
+            };
+            ed.custom_block_line(n(0), n(1), n(2), n(3), c8(4), c8(5), b(6), ext)
+        }
+        "shading_block_line" => {
+            let ext = Ext {
+                fg_rgb: opt_rgb(&a[8]),
+                fg_idx: opt_idx(&a[9]),
+                ..Ext::NONE
+            };
+            ed.shading_block_line(n(0), n(1), n(2), n(3), c8(4), c8(5), b(6), b(7), ext)
+        }
+        "clear_block_line" => ed.clear_block_line(n(0), n(1), n(2), n(3), b(4)),
+        "replace_color_line" => ed.replace_color_line(
+            n(0),
+            n(1),
+            n(2),
+            n(3),
+            c8(4),
+            c8(5),
+            b(6),
+            opt_rgb(&a[7]),
+            opt_idx(&a[8]),
+            opt_rgb(&a[9]),
+            opt_idx(&a[10]),
+        ),
+        "blink_line" => ed.blink_line(n(0), n(1), n(2), n(3), b(4), b(5)),
+        "colorize_line" => ed.colorize_line(
+            n(0),
+            n(1),
+            n(2),
+            n(3),
+            opt_col(&a[4]),
+            opt_col(&a[5]),
+            b(6),
+            opt_rgb(&a[7]),
+            opt_rgb(&a[8]),
+            opt_idx(&a[9]),
+            opt_idx(&a[10]),
+        ),
+        "change_data" => {
+            let ext = Ext {
+                fg_rgb: opt_rgb(&a[5]),
+                fg_idx: opt_idx(&a[6]),
+                ..Ext::NONE
+            };
+            ed.change_data(n(0), n(1), c8(2), c8(3), c8(4), None, true, ext)
+        }
+        other => panic!("unknown op {other}"),
+    }
+}
+
+#[test]
+fn sessions_match_legacy_editor() {
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/oracle/sessions.json"
+    ))
+    .unwrap();
+    let sessions = json::parse(&text).unwrap();
+    let mut total_ops = 0;
+    for s in sessions.as_array().unwrap() {
+        let seed = num(s.get("seed").unwrap());
+        let (columns, rows) = (
+            num(s.get("columns").unwrap()) as usize,
+            num(s.get("rows").unwrap()) as usize,
+        );
+        let initial = s
+            .get("initial")
+            .unwrap()
+            .get("data")
+            .unwrap()
+            .as_array()
+            .unwrap()[0]
+            .clone();
+        let mut doc = Document::new(columns, rows);
+        doc.data = strings(&initial)
+            .iter()
+            .map(|c| parse_cell(c).unwrap())
+            .collect();
+        let mut ed = Editor::new(doc);
+        let ops = s.get("ops").unwrap().as_array().unwrap();
+        let grids = s.get("grids").unwrap().as_array().unwrap();
+        assert_eq!(ops.len(), grids.len(), "seed {seed}");
+        for (i, (op, g)) in ops.iter().zip(grids).enumerate() {
+            apply(&mut ed, op.as_array().unwrap());
+            let want_layers: Vec<Vec<String>> = g
+                .get("data")
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(strings)
+                .collect();
+            let want_top = g.get("top").map(strings);
+            let (got_layers, got_top) = snapshot(&ed);
+            assert_eq!(
+                got_layers,
+                want_layers,
+                "seed {seed} op {i} {}",
+                json::write(op)
+            );
+            assert_eq!(
+                got_top,
+                want_top,
+                "seed {seed} op {i} composite {}",
+                json::write(op)
+            );
+            total_ops += 1;
+        }
+    }
+    assert!(total_ops > 1000, "{total_ops}");
+}
