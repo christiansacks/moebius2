@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  lint:
+    name: Format and clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets --workspace -- -D warnings
+
+  # Native test runs on the three desktop platforms.
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+
+  # 32-bit Windows: build and run the tests as a 32-bit program (runs natively under WOW64).
+  windows-32bit:
+    name: Test (Windows 32-bit, i686)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --target i686-pc-windows-msvc
+
+  # Linux targets that are not the CI machine's own architecture, run under qemu.
+  linux-cross:
+    name: Test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux arm64 (Raspberry Pi 3/4/5, 64-bit OS)
+            target: aarch64-unknown-linux-gnu
+            packages: gcc-aarch64-linux-gnu qemu-user
+            linker: aarch64-linux-gnu-gcc
+            runner: qemu-aarch64 -L /usr/aarch64-linux-gnu
+          - name: Linux armv7 (Raspberry Pi, 32-bit OS)
+            target: armv7-unknown-linux-gnueabihf
+            packages: gcc-arm-linux-gnueabihf qemu-user
+            linker: arm-linux-gnueabihf-gcc
+            runner: qemu-arm -L /usr/arm-linux-gnueabihf
+          - name: Linux 32-bit x86
+            target: i686-unknown-linux-gnu
+            packages: gcc-multilib
+            linker: gcc
+            runner: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cross toolchain
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
+      - name: Test under emulation
+        run: |
+          var=$(echo "${{ matrix.target }}" | tr 'a-z-' 'A-Z_')
+          export "CARGO_TARGET_${var}_LINKER=${{ matrix.linker }}"
+          if [ -n "${{ matrix.runner }}" ]; then
+            export "CARGO_TARGET_${var}_RUNNER=${{ matrix.runner }}"
+          fi
+          cargo test --workspace --target ${{ matrix.target }}
+
+  # Targets we can only compile for here (no way to run them on a CI runner).
+  build-only:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-apple-darwin
+            os: macos-latest
+          - target: aarch64-pc-windows-msvc
+            os: windows-latest
+          - target: wasm32-unknown-unknown
+            os: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --workspace --target ${{ matrix.target }}

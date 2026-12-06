@@ -1,0 +1,10 @@
+[package]
+name = "libtextmode"
+description = "Portable text-mode art core for Moebius2: SAUCE, file formats, colour handling"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Deliberately no dependencies: keeps the core buildable on every target
+# (32-bit Windows, ARM Linux, WASM) with nothing but the Rust standard library.
+[dependencies]

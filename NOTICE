@@ -1,0 +1,7 @@
+Moebius² Rust core (moebius2-rs)
+Copyright 2026 Christian Sacks
+
+This project is a Rust port of the libtextmode library from Moebius, an ANSI and ASCII
+editor. Moebius is Copyright 2022 Andy Herbert (Blocktronics) and is licensed under the
+Apache License, version 2.0. Lookup tables and behaviour in this repository are derived
+from, and tested against, that code. See https://github.com/blocktronics/moebius.

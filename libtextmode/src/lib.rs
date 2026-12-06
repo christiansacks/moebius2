@@ -1,0 +1,12 @@
+//! Portable text-mode art core for Moebius².
+//!
+//! No UI, no I/O, no dependencies: everything here works on byte slices so the
+//! same code can run in a desktop app, a command-line tool, a server or WebAssembly.
+
+mod cp437_reverse;
+mod cp437_table;
+mod palette_tables;
+
+pub mod encodings;
+pub mod palette;
+pub mod sauce;
