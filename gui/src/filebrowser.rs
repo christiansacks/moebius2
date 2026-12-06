@@ -24,6 +24,7 @@ pub struct FileBrowser {
     confirm_overwrite: Option<PathBuf>,
     error: String,
     focus_name: bool,
+    dir_mode: bool,
 }
 
 impl FileBrowser {
@@ -53,7 +54,16 @@ impl FileBrowser {
             confirm_overwrite: None,
             error: String::new(),
             focus_name: true,
+            dir_mode: false,
         };
+        b.reload();
+        b
+    }
+
+    /// A folder chooser: lists folders only and returns the folder being shown.
+    pub fn new_dir(title: &str, start: &str) -> FileBrowser {
+        let mut b = FileBrowser::new(title, false, start, "", &[], "");
+        b.dir_mode = true;
         b.reload();
         b
     }
@@ -70,6 +80,9 @@ impl FileBrowser {
                         continue;
                     }
                     let is_dir = e.path().is_dir();
+                    if self.dir_mode && !is_dir {
+                        continue;
+                    }
                     if !is_dir && !self.all_files && !self.matches(&name) {
                         continue;
                     }
@@ -165,6 +178,18 @@ impl FileBrowser {
                     });
                 if !self.error.is_empty() {
                     ui.label(RichText::new(&self.error).color(egui::Color32::LIGHT_RED));
+                }
+                if self.dir_mode {
+                    ui.label(self.dir.display().to_string());
+                    ui.horizontal(|ui| {
+                        if ui.button("Select this folder").clicked() {
+                            result = Some(Outcome::Chosen(self.dir.clone()));
+                        }
+                        if ui.button("Cancel").clicked() {
+                            result = Some(Outcome::Cancelled);
+                        }
+                    });
+                    return;
                 }
                 ui.horizontal(|ui| {
                     ui.label(if self.saving { "File name" } else { "File" });

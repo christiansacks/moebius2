@@ -359,7 +359,8 @@ impl App {
 
     pub(crate) fn toolbar(&mut self, ui: &mut egui::Ui) {
         if self.ed.tool == Some(Tool::Font) {
-            return self.font_bar(ui);
+            ui.painter().rect_filled(ui.max_rect(), 0.0, DARK_MID);
+            return;
         }
         let full = ui.max_rect();
         ui.painter().rect_filled(full, 0.0, DARK_MID);

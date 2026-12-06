@@ -14,6 +14,7 @@ mod layers;
 mod menus;
 mod prefs;
 mod prefsdialog;
+mod splash;
 mod toolbar;
 
 use eframe::egui::{
@@ -40,8 +41,6 @@ const TOOLBAR: f32 = 48.0;
 const STATUSBAR: f32 = 22.0;
 const PREVIEW: f32 = 300.0;
 const LAYERS_PANEL: f32 = 250.0;
-
-const SAMPLE: &[u8] = include_bytes!("../assets/sample.ans");
 
 /// The legacy defaults (`prefs.js`): twenty sets of twelve characters.
 const DEFAULT_FKEYS: [[u8; 12]; 20] = [
@@ -120,6 +119,7 @@ pub(crate) enum Dialog {
     None,
     File(PathKind, Box<filebrowser::FileBrowser>),
     Picker(Box<filepicker::FilePicker>),
+    Splash(Box<splash::Splash>),
     Prefs(Box<prefsdialog::PrefsDialog>),
     SelectAttribute,
     CharPick(CharTarget, Box<chargrid::CharGrid>),
@@ -197,6 +197,8 @@ struct App {
     view_size: Vec2,
     pending_scroll: Option<Vec2>,
     last_minimap_scroll: Vec2,
+    font_panel_h: f32,
+    font_above: bool,
 }
 
 /// The colour to show for the current fg or bg: a 256 / true colour when one is set.
@@ -346,12 +348,18 @@ impl App {
         let ctx = &cc.egui_ctx;
         install_fonts(ctx);
         install_style(ctx);
-        let doc = match std::env::args().nth(1) {
-            Some(path) => load_document(&path).expect("cannot open file"),
-            None => formats::read(SAMPLE, Format::Ansi, None).expect("sample"),
-        };
-        let path = std::env::args().nth(1);
         let prefs = prefs::Prefs::load();
+        let arg = std::env::args().nth(1);
+        let doc = match &arg {
+            Some(path) => load_document(path).expect("cannot open file"),
+            None => Document::new(80, prefs.new_document_rows),
+        };
+        let path = arg.clone();
+        let dialog = if arg.is_some() {
+            Dialog::None
+        } else {
+            Dialog::Splash(Box::new(splash::Splash::new(ctx, &prefs.server)))
+        };
         let ed = make_editor(doc, &prefs, None);
         let font = render::Font::for_document(&ed.doc);
         let tex =
@@ -465,7 +473,7 @@ impl App {
             hash: 0,
             zoom: 1.0,
             path,
-            dialog: Dialog::None,
+            dialog,
             session: None,
             chat_input: String::new(),
             chat_log: Vec::new(),
@@ -478,6 +486,8 @@ impl App {
             view_size: Vec2::ZERO,
             pending_scroll: None,
             last_minimap_scroll: Vec2::ZERO,
+            font_panel_h: 80.0,
+            font_above: false,
         }
     }
 
@@ -549,6 +559,17 @@ impl App {
         self.hash = 0;
         self.refresh();
         self.saved_hash = self.hash;
+    }
+
+    /// Join a collaboration server with the nickname and group from the preferences.
+    fn connect(&mut self, server: &str, pass: &str) {
+        self.prefs.server = server.to_string();
+        self.prefs.save();
+        let (n, g) = (self.prefs.nick.clone(), self.prefs.group.clone());
+        match Session::connect(&mut self.ed, server, &n, &g, pass) {
+            Ok(session) => self.session = Some(session),
+            Err(e) => self.dialog = Dialog::Message(format!("Could not connect to {server}: {e}")),
+        }
     }
 
     fn open_picked(&mut self, path: &Path, columns: Option<usize>, temp: bool) {
@@ -765,20 +786,81 @@ impl App {
         }
     }
 
-    /// While the Font tool is active the toolbar names the current TDF font.
-    pub(crate) fn font_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_centered(|ui| {
-            ui.add_space(12.0);
-            let name = self
-                .picker
-                .current_name()
-                .unwrap_or("No font selected")
-                .to_string();
-            ui.label(RichText::new(name).size(14.0));
-            ui.add_space(12.0);
-            if ui.button("Change font…").clicked() {
-                self.picker.open = true;
-            }
+    /// The TDF font panel shown in the right column while the Font tool is active.
+    fn font_panel(&mut self, ui: &mut egui::Ui) {
+        let w = ui.available_width();
+        let (handle, hresp) = ui.allocate_exact_size(Vec2::new(w, 6.0), Sense::drag());
+        if hresp.hovered() || hresp.dragged() {
+            ui.painter()
+                .rect_filled(handle, 0.0, Color32::from_black_alpha(77));
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+        }
+        if hresp.dragged() {
+            self.font_panel_h = (self.font_panel_h - hresp.drag_delta().y).clamp(60.0, 400.0);
+        }
+        let body = ui.available_rect_before_wrap();
+        ui.painter()
+            .hline(body.x_range(), body.top(), Stroke::new(1.0, DARK_BORDER));
+        let head = ui.allocate_response(Vec2::new(w, 28.0), Sense::click());
+        ui.painter().text(
+            head.rect.left_center() + Vec2::new(10.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            "TDF Fonts",
+            FontId::proportional(12.0),
+            TEXT,
+        );
+        ui.painter().hline(
+            head.rect.x_range(),
+            head.rect.bottom(),
+            Stroke::new(1.0, Color32::from_white_alpha(18)),
+        );
+        if head
+            .on_hover_text("Click to move above/below Layers")
+            .clicked()
+        {
+            self.font_above = !self.font_above;
+        }
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.add_space(10.0);
+            ui.vertical(|ui| {
+                let name = self
+                    .picker
+                    .current_name()
+                    .unwrap_or("No font selected")
+                    .to_string();
+                ui.label(RichText::new(name).size(11.0).color(TEXT));
+                ui.add_space(7.0);
+                if ui
+                    .add_sized(
+                        [w - 20.0, 24.0],
+                        egui::Button::new(RichText::new("Choose Font…").size(11.0)),
+                    )
+                    .clicked()
+                {
+                    self.picker.open = true;
+                }
+                if !self.picker.is_color_font() {
+                    ui.add_space(7.0);
+                    ui.horizontal(|ui| {
+                        let c = self.ed.colors;
+                        let fg = ext_color(&c, true, self.palette[usize::from(c.fg) & 15]);
+                        let bg = ext_color(&c, false, self.palette[usize::from(c.bg) & 15]);
+                        for (label, colour) in [("FG", fg), ("BG", bg)] {
+                            ui.label(RichText::new(label).size(11.0).color(TEXT_DIM));
+                            let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+                            ui.painter().rect_filled(r, 0.0, colour);
+                            ui.painter().rect_stroke(
+                                r,
+                                0.0,
+                                Stroke::new(1.0, Color32::BLACK),
+                                egui::StrokeKind::Outside,
+                            );
+                            ui.add_space(6.0);
+                        }
+                    });
+                }
+            });
         });
     }
 
@@ -786,7 +868,14 @@ impl App {
     fn right_panel(&mut self, ui: &mut egui::Ui) {
         let aspect = (self.ed.doc.rows * self.font.height) as f32
             / (self.ed.doc.columns.max(1) * self.font.width) as f32;
-        let panel = if self.show_layers { LAYERS_PANEL } else { 0.0 };
+        let font_on = self.ed.tool == Some(Tool::Font);
+        let font_h = if font_on {
+            self.font_panel_h + 6.0
+        } else {
+            0.0
+        };
+        let layers_h = if self.show_layers { LAYERS_PANEL } else { 0.0 };
+        let panel = font_h + layers_h;
         let max_h = (ui.available_height() - panel - 10.0).max(40.0);
         // The image always fills the panel's width; tall documents scroll inside the panel.
         egui::ScrollArea::vertical()
@@ -840,17 +929,24 @@ impl App {
                 }
                 self.last_minimap_scroll = self.scroll;
             });
-        if !self.show_layers {
+        if panel == 0.0 {
             return;
         }
-        // the layers panel is anchored to the bottom of the column
-        let gap = ui.available_height() - LAYERS_PANEL;
+        // the font and layers panels are anchored to the bottom of the column
+        let gap = ui.available_height() - panel;
         if gap > 0.0 {
             ui.add_space(gap);
         }
-        ui.allocate_ui(Vec2::new(ui.available_width(), LAYERS_PANEL), |ui| {
-            layers::show(ui, &mut self.ed, &mut self.layers);
-        });
+        for font_first in [self.font_above, !self.font_above] {
+            if font_first && font_on {
+                let (w, h) = (ui.available_width(), font_h);
+                ui.allocate_ui(Vec2::new(w, h), |ui| self.font_panel(ui));
+            } else if !font_first && self.show_layers {
+                ui.allocate_ui(Vec2::new(ui.available_width(), LAYERS_PANEL), |ui| {
+                    layers::show(ui, &mut self.ed, &mut self.layers);
+                });
+            }
+        }
     }
 
     fn chat(&mut self, ui: &mut egui::Ui) {
@@ -1041,7 +1137,8 @@ impl App {
             self.ed.view.font_height = f64::from(ch);
             self.ed.view.zoom = f64::from(z);
             self.ed.view.rows_in_view = (ui.clip_rect().height() / (ch * z)).floor() as i64;
-            let usable = self.dialog_is_none() && !ui.ctx().egui_wants_keyboard_input();
+            let usable =
+                self.dialog_is_none() && !self.picker.open && !ui.ctx().egui_wants_keyboard_input();
             // The scroll bars sit along the right and bottom edges of the viewport; clicks
             // there belong to them, not to the drawing tools.
             let clip = ui.clip_rect();
@@ -1254,6 +1351,28 @@ impl App {
                     None => {}
                 }
             }
+            Dialog::Splash(sp) => match sp.show(ctx) {
+                Some(splash::Choice::New) => {
+                    action = Some(Box::new(|a| a.new_document()));
+                    close = true;
+                }
+                Some(splash::Choice::Open) => {
+                    action = Some(Box::new(|a| a.proceed(Pending::Open)));
+                    close = true;
+                }
+                Some(splash::Choice::Settings) => {
+                    action = Some(Box::new(|a| {
+                        a.dialog = Dialog::None;
+                        a.run(menus::Cmd::Preferences);
+                    }));
+                    close = true;
+                }
+                Some(splash::Choice::Connect { server, pass }) => {
+                    action = Some(Box::new(move |a| a.connect(&server, &pass)));
+                    close = true;
+                }
+                None => {}
+            },
             Dialog::Picker(p) => match p.show(ctx) {
                 Some(filepicker::Outcome::Open {
                     path,
@@ -1450,13 +1569,9 @@ impl App {
                 if go {
                     let (s, n, g, p) = (server.clone(), nick.clone(), group.clone(), pass.clone());
                     action = Some(Box::new(move |a| {
-                        a.prefs.server = s.clone();
                         a.prefs.nick = n.clone();
                         a.prefs.group = g.clone();
-                        a.prefs.save();
-                        if let Ok(session) = Session::connect(&mut a.ed, &s, &n, &g, &p) {
-                            a.session = Some(session);
-                        }
+                        a.connect(&s, &p);
                     }));
                     close = true;
                 }
@@ -1574,6 +1689,8 @@ impl eframe::App for App {
         if self.ed.tool == Some(Tool::Font) {
             let c = self.ed.colors;
             self.ed.set_font_colors(c.fg, c.bg, c.fg_rgb, c.bg_rgb);
+        } else {
+            self.picker.open = false;
         }
         self.dialogs(&ctx);
         if self.session.is_some() {

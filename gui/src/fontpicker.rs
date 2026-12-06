@@ -2,7 +2,8 @@
 //! font, and hand it to the editor's Font tool. Mirrors `document/ui/font_panel.js`.
 
 use crate::color_image;
-use eframe::egui::{self, Color32, RichText, TextureHandle, TextureOptions, Vec2};
+use crate::filebrowser::{FileBrowser, Outcome};
+use eframe::egui::{self, Color32, Pos2, Rect, RichText, TextureHandle, TextureOptions, Vec2};
 use libtextmode::document::{Block, Document, BLANK};
 use libtextmode::render;
 use libtextmode::tdf::{build_font_index, font_char_to_blocks, get_font, IndexEntry, TdfFont};
@@ -13,7 +14,6 @@ pub struct FontPicker {
     pub open: bool,
     root: PathBuf,
     dir: PathBuf,
-    path_input: String,
     index: Vec<IndexEntry>,
     loaded: bool,
     search: String,
@@ -21,7 +21,9 @@ pub struct FontPicker {
     current: Option<(IndexEntry, TdfFont)>,
     texture: Option<TextureHandle>,
     preview_key: String,
-    message: String,
+    was_open: bool,
+    browse: Option<Box<FileBrowser>>,
+    scroll_to_current: bool,
 }
 
 impl FontPicker {
@@ -30,7 +32,6 @@ impl FontPicker {
             open: false,
             root: PathBuf::from(tdf_dir),
             dir: PathBuf::from(tdf_dir),
-            path_input: tdf_dir.to_string(),
             index: Vec::new(),
             loaded: false,
             search: String::new(),
@@ -38,7 +39,9 @@ impl FontPicker {
             current: None,
             texture: None,
             preview_key: String::new(),
-            message: String::new(),
+            was_open: false,
+            browse: None,
+            scroll_to_current: false,
         }
     }
 
@@ -92,117 +95,322 @@ impl FontPicker {
         self.select(ed, &fonts[next]);
     }
 
-    /// Draw the dialog. Returns the new TDF folder when the user chose one (to be saved).
+    pub fn is_color_font(&self) -> bool {
+        self.current.as_ref().is_some_and(|(_, f)| f.kind == 2)
+    }
+
+    /// Draw the dialog (legacy `#font_picker_dialog`). Returns the new TDF folder when the user
+    /// chose one with Browse (to be saved).
     pub fn show(&mut self, ctx: &egui::Context, ed: &mut Editor) -> Option<String> {
         if !self.open {
+            self.was_open = false;
+            self.browse = None;
             return None;
         }
         let mut chosen = None;
-        if !self.loaded && !self.root.as_os_str().is_empty() {
-            let root = self.root.clone();
-            self.navigate(&root);
+        let just_opened = !self.was_open;
+        self.was_open = true;
+        if (!self.loaded || just_opened) && !self.root.as_os_str().is_empty() {
+            if !self.loaded {
+                let root = self.root.clone();
+                self.navigate(&root);
+            }
             if self.current.is_none() {
                 if let Some(first) = self.index.iter().find(|e| !e.is_dir).cloned() {
                     self.select(ed, &first);
                 }
             }
         }
-        let mut open = true;
-        egui::Window::new("Select Font")
-            .open(&mut open)
-            .collapsible(false)
-            .default_width(460.0)
+        // Arrow keys step through the fonts wherever the focus is; Escape closes.
+        if self.browse.is_none() {
+            let (down, up, esc) = ctx.input_mut(|i| {
+                (
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+                )
+            });
+            if down {
+                self.step(ed, 1);
+                self.scroll_to_current = true;
+            }
+            if up {
+                self.step(ed, -1);
+                self.scroll_to_current = true;
+            }
+            if esc {
+                self.open = false;
+            }
+        }
+        let frame = egui::Frame::new()
+            .fill(Color32::from_rgb(0x1e, 0x20, 0x28))
+            .stroke(egui::Stroke::new(1.0, Color32::from_white_alpha(38)))
+            .corner_radius(6.0)
+            .shadow(egui::epaint::Shadow {
+                offset: [0, 8],
+                blur: 32,
+                spread: 0,
+                color: Color32::from_black_alpha(150),
+            });
+        let screen = ctx.content_rect();
+        let size = Vec2::new(760.0, (screen.height() * 0.8).clamp(300.0, 470.0));
+        let mut close = false;
+        let mut browse_clicked = false;
+        egui::Window::new("tdf_font_picker")
+            .title_bar(false)
+            .frame(frame)
+            .fixed_size(size)
+            .default_pos(screen.center() - size / 2.0)
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Folder");
-                    let r = ui
-                        .add(egui::TextEdit::singleline(&mut self.path_input).desired_width(300.0));
-                    let go = ui.button("Load").clicked()
-                        || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                    if go {
-                        let p = PathBuf::from(self.path_input.trim());
-                        if p.is_dir() {
-                            self.root = p.clone();
-                            self.navigate(&p);
-                            self.message.clear();
-                            chosen = Some(self.root());
-                        } else {
-                            self.message = "That folder does not exist".into();
-                        }
+                ui.spacing_mut().item_spacing = Vec2::ZERO;
+                let full = ui.max_rect();
+                // header
+                let head = Rect::from_min_size(full.min, Vec2::new(full.width(), 40.0));
+                ui.painter().hline(
+                    full.x_range(),
+                    head.bottom(),
+                    egui::Stroke::new(1.0, Color32::from_white_alpha(26)),
+                );
+                ui.painter().text(
+                    head.left_center() + Vec2::new(14.0, 0.0),
+                    egui::Align2::LEFT_CENTER,
+                    "TDF Fonts",
+                    egui::FontId::proportional(13.0),
+                    Color32::from_gray(0xdd),
+                );
+                let close_rect = Rect::from_center_size(
+                    head.right_center() - Vec2::new(24.0, 0.0),
+                    Vec2::new(24.0, 22.0),
+                );
+                let close_resp = ui.interact(
+                    close_rect,
+                    ui.make_persistent_id("tdf_close"),
+                    egui::Sense::click(),
+                );
+                if close_resp.hovered() {
+                    ui.painter()
+                        .rect_filled(close_rect, 3.0, Color32::from_white_alpha(26));
+                }
+                ui.painter().text(
+                    close_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "✕",
+                    egui::FontId::proportional(14.0),
+                    if close_resp.hovered() {
+                        Color32::WHITE
+                    } else {
+                        Color32::from_gray(0x88)
+                    },
+                );
+                if close_resp.clicked() {
+                    close = true;
+                }
+                let browse_rect = Rect::from_center_size(
+                    head.right_center() - Vec2::new(120.0, 0.0),
+                    Vec2::new(110.0, 24.0),
+                );
+                ui.scope_builder(egui::UiBuilder::new().max_rect(browse_rect), |ui| {
+                    if ui
+                        .add_sized(browse_rect.size(), egui::Button::new("Browse folder…"))
+                        .clicked()
+                    {
+                        browse_clicked = true;
                     }
                 });
-                if !self.message.is_empty() {
-                    ui.label(RichText::new(&self.message).color(Color32::from_rgb(230, 120, 120)));
-                }
-                let search = ui.add(
-                    egui::TextEdit::singleline(&mut self.search)
-                        .hint_text("Search fonts")
-                        .desired_width(f32::INFINITY),
+                // body
+                let body = Rect::from_min_max(
+                    Pos2::new(full.left(), head.bottom() + 1.0),
+                    full.right_bottom(),
                 );
-                if search.has_focus() {
-                    if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
-                        self.step(ed, 1);
-                    }
-                    if ui.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
-                        self.step(ed, -1);
-                    }
-                }
-                let mut picked: Option<IndexEntry> = None;
-                let mut up = false;
-                egui::ScrollArea::vertical()
-                    .max_height(180.0)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        if self.root.as_os_str().is_empty() {
-                            ui.label(
-                                RichText::new("Enter the folder that holds your TDF fonts")
-                                    .italics(),
-                            );
-                        } else if self.dir != self.root
-                            && ui.selectable_label(false, "[..]").clicked()
-                        {
-                            up = true;
-                        }
-                        let current = self.current.as_ref().map(|(c, _)| c.clone());
-                        for e in self.visible() {
-                            let label = if e.is_dir {
-                                format!("[{}]", e.name)
-                            } else {
-                                e.name.clone()
-                            };
-                            if ui
-                                .selectable_label(current.as_ref() == Some(&e), label)
-                                .clicked()
-                            {
-                                picked = Some(e);
-                            }
-                        }
-                    });
-                if up {
-                    if let Some(parent) = self.dir.parent().map(Path::to_path_buf) {
-                        self.navigate(&parent);
-                    }
-                }
-                if let Some(e) = picked {
-                    self.select(ed, &e);
-                }
-                ui.separator();
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.preview_text)
-                        .hint_text("Moebius Rulez")
-                        .desired_width(f32::INFINITY),
+                let left = Rect::from_min_size(body.min, Vec2::new(200.0, body.height()));
+                ui.painter().vline(
+                    left.right(),
+                    body.y_range(),
+                    egui::Stroke::new(1.0, Color32::from_white_alpha(26)),
                 );
-                self.paint_preview(ui, ed);
+                ui.scope_builder(
+                    egui::UiBuilder::new().max_rect(left.shrink2(Vec2::new(0.0, 0.0))),
+                    |ui| self.left_pane(ui, ed),
+                );
+                let right = Rect::from_min_max(
+                    Pos2::new(left.right() + 1.0, body.top()),
+                    body.right_bottom(),
+                )
+                .shrink(10.0);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(right), |ui| {
+                    self.right_pane(ui, ed, just_opened)
+                });
             });
-        if !open {
+        if browse_clicked {
+            let start = if self.root.as_os_str().is_empty() {
+                std::env::var("HOME").unwrap_or_default()
+            } else {
+                self.root()
+            };
+            self.browse = Some(Box::new(FileBrowser::new_dir(
+                "Select TDF Fonts Folder",
+                &start,
+            )));
+        }
+        if let Some(b) = self.browse.as_mut() {
+            match b.show(ctx) {
+                Some(Outcome::Chosen(p)) => {
+                    self.root = p.clone();
+                    self.navigate(&p);
+                    self.current = None;
+                    if let Some(first) = self.index.iter().find(|e| !e.is_dir).cloned() {
+                        self.select(ed, &first);
+                    }
+                    chosen = Some(self.root());
+                    self.browse = None;
+                }
+                Some(Outcome::Cancelled) => self.browse = None,
+                None => {}
+            }
+        }
+        if close {
             self.open = false;
         }
         chosen
     }
 
-    fn paint_preview(&mut self, ui: &mut egui::Ui, ed: &Editor) {
+    fn left_pane(&mut self, ui: &mut egui::Ui, ed: &mut Editor) {
+        let rect = ui.max_rect();
+        let search_rect = Rect::from_min_size(
+            rect.min + Vec2::splat(8.0),
+            Vec2::new(rect.width() - 16.0, 26.0),
+        );
+        ui.scope_builder(egui::UiBuilder::new().max_rect(search_rect), |ui| {
+            let before = self.search.clone();
+            ui.add_sized(
+                search_rect.size(),
+                egui::TextEdit::singleline(&mut self.search).hint_text("Search fonts…"),
+            );
+            let _ = before;
+        });
+        let list = Rect::from_min_max(
+            Pos2::new(rect.left(), search_rect.bottom() + 8.0),
+            rect.right_bottom(),
+        );
+        let mut picked: Option<IndexEntry> = None;
+        let mut up = false;
+        ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let note = |ui: &mut egui::Ui, t: &str| {
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(t)
+                                .italics()
+                                .size(12.0)
+                                .color(Color32::from_gray(0x66)),
+                        );
+                    };
+                    if self.root.as_os_str().is_empty() {
+                        note(ui, "Click \"Browse folder…\" to locate your TDF fonts");
+                        return;
+                    }
+                    let item = |ui: &mut egui::Ui,
+                                label: &str,
+                                selected: bool,
+                                dir: bool,
+                                scroll: bool|
+                     -> bool {
+                        let (r, resp) = ui.allocate_exact_size(
+                            Vec2::new(ui.available_width(), 25.0),
+                            egui::Sense::click(),
+                        );
+                        if selected {
+                            ui.painter().rect_filled(
+                                r,
+                                0.0,
+                                Color32::from_rgba_unmultiplied(96, 130, 200, 89),
+                            );
+                            if scroll {
+                                resp.scroll_to_me(None);
+                            }
+                        } else if resp.hovered() {
+                            ui.painter()
+                                .rect_filled(r, 0.0, Color32::from_white_alpha(18));
+                        }
+                        let col = if selected || resp.hovered() {
+                            Color32::WHITE
+                        } else if dir {
+                            Color32::from_rgb(0x7e, 0xb8, 0xf7)
+                        } else {
+                            Color32::from_gray(0xbb)
+                        };
+                        ui.painter().with_clip_rect(r).text(
+                            Pos2::new(r.left() + 12.0, r.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            label,
+                            egui::FontId::proportional(12.0),
+                            col,
+                        );
+                        resp.clicked()
+                    };
+                    if self.dir != self.root && item(ui, "[..]", false, true, false) {
+                        up = true;
+                    }
+                    let current = self.current.as_ref().map(|(c, _)| c.clone());
+                    let visible = self.visible();
+                    if visible.is_empty() && self.search.is_empty() && self.dir == self.root {
+                        note(ui, "No .TDF files found in that folder");
+                    }
+                    for e in visible {
+                        let label = if e.is_dir {
+                            format!("[{}]", e.name)
+                        } else {
+                            e.name.clone()
+                        };
+                        let sel = current.as_ref() == Some(&e);
+                        if item(ui, &label, sel, e.is_dir, sel && self.scroll_to_current) {
+                            picked = Some(e);
+                        }
+                    }
+                });
+        });
+        self.scroll_to_current = false;
+        if up {
+            if let Some(parent) = self.dir.parent().map(Path::to_path_buf) {
+                self.navigate(&parent);
+            }
+        }
+        if let Some(e) = picked {
+            self.select(ed, &e);
+        }
+    }
+
+    fn right_pane(&mut self, ui: &mut egui::Ui, ed: &Editor, focus: bool) {
+        let rect = ui.max_rect();
+        let text_rect = Rect::from_min_size(rect.min, Vec2::new(rect.width(), 30.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(text_rect), |ui| {
+            let r = ui.add_sized(
+                text_rect.size(),
+                egui::TextEdit::singleline(&mut self.preview_text).hint_text("Moebius Rulez"),
+            );
+            if focus {
+                r.request_focus();
+            }
+        });
+        let canvas = Rect::from_min_max(
+            Pos2::new(rect.left(), text_rect.bottom() + 8.0),
+            rect.right_bottom(),
+        );
+        ui.painter().rect_filled(canvas, 3.0, Color32::BLACK);
+        self.paint_preview(ui, ed, canvas);
+    }
+
+    fn paint_preview(&mut self, ui: &mut egui::Ui, ed: &Editor, canvas: Rect) {
         let Some((entry, font)) = self.current.as_ref() else {
-            ui.label(RichText::new("Select a font to preview").italics());
+            ui.painter().text(
+                canvas.center(),
+                egui::Align2::CENTER_CENTER,
+                "Select a font to preview",
+                egui::FontId::monospace(12.0),
+                Color32::from_gray(0x55),
+            );
             return;
         };
         let text = if self.preview_text.is_empty() {
@@ -222,37 +430,36 @@ impl FontPicker {
         );
         if key != self.preview_key {
             self.preview_key = key;
-            if let Some(doc) = preview_document(text, font, ed) {
+            self.texture = preview_document(text, font, ed).map(|doc| {
                 let img = render::render(
                     &doc,
                     &render::Font::named("IBM VGA", false),
                     render::Mode::Ice,
                 );
                 let ci = color_image(&img);
-                match self.texture.as_mut() {
-                    Some(t) => t.set(ci, TextureOptions::NEAREST),
-                    None => {
-                        self.texture = Some(ui.ctx().load_texture(
-                            "font_preview",
-                            ci,
-                            TextureOptions::NEAREST,
-                        ))
+                match self.texture.take() {
+                    Some(mut t) => {
+                        t.set(ci, TextureOptions::NEAREST);
+                        t
                     }
+                    None => ui
+                        .ctx()
+                        .load_texture("font_preview", ci, TextureOptions::NEAREST),
                 }
-            } else {
-                self.texture = None;
-            }
+            });
         }
-        let width = ui.available_width();
-        match self.texture.as_ref() {
-            Some(t) => {
-                let s = t.resolution_vec2();
-                let scale = width / s.x;
-                ui.image((t.id(), Vec2::new(width, (s.y * scale).max(1.0))));
-            }
-            None => {
-                ui.allocate_space(Vec2::new(width, 40.0));
-            }
+        let painter = ui.painter().with_clip_rect(canvas);
+        if let Some(t) = self.texture.as_ref() {
+            // scaled to the full width of the preview area, drawn from the top
+            let s = t.resolution_vec2();
+            let w = canvas.width();
+            let r = Rect::from_min_size(canvas.min, Vec2::new(w, (s.y * w / s.x).max(1.0)));
+            painter.image(
+                t.id(),
+                r,
+                Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
         }
         let rows = font
             .chars
@@ -265,11 +472,17 @@ impl FontPicker {
             .file_name()
             .map(|f| f.to_string_lossy().to_string())
             .unwrap_or_default();
-        ui.label(
-            RichText::new(format!("{}  ·  {file}  ·  {rows} rows", font.name))
-                .size(11.0)
-                .color(Color32::from_gray(140)),
+        let galley = painter.layout_no_wrap(
+            format!("{file}  ·  {rows} rows"),
+            egui::FontId::monospace(13.0),
+            Color32::from_rgba_unmultiplied(170, 170, 170, 230),
         );
+        let box_rect = Rect::from_min_size(
+            canvas.right_bottom() - galley.size() - Vec2::new(14.0 + 8.0, 14.0 + 3.0),
+            galley.size() + Vec2::new(16.0, 6.0),
+        );
+        painter.rect_filled(box_rect, 3.0, Color32::from_black_alpha(166));
+        painter.galley(box_rect.min + Vec2::new(8.0, 3.0), galley, Color32::WHITE);
     }
 }
 
