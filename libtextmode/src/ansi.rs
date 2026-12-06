@@ -7,63 +7,11 @@
 //!
 //! Known, intentional differences from the JS version are listed in the README.
 
+use crate::document::{base_document, BLANK};
 use crate::palette::{palette_256, Rgb};
-use crate::sauce::{self, Sauce};
+use crate::sauce;
 
-/// One character cell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Block {
-    pub code: u8,
-    /// Foreground colour index 0-15 in BIN (IBM) order.
-    pub fg: u8,
-    /// Background colour index 0-15 in BIN (IBM) order.
-    pub bg: u8,
-    pub fg_rgb: Option<Rgb>,
-    pub bg_rgb: Option<Rgb>,
-    /// 256-colour palette index when the foreground came from `38;5;N`.
-    pub fg_idx: Option<u32>,
-    pub bg_idx: Option<u32>,
-}
-
-const BLANK: Block = Block {
-    code: 32,
-    fg: 7,
-    bg: 0,
-    fg_rgb: None,
-    bg_rgb: None,
-    fg_idx: None,
-    bg_idx: None,
-};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PaletteKind {
-    Ega,
-    C64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Document {
-    pub columns: usize,
-    pub rows: usize,
-    pub data: Vec<Block>,
-    pub palette: PaletteKind,
-    pub font_name: String,
-    /// Distinct extended colours used, in order of first use.
-    pub custom_colors: Vec<Rgb>,
-    pub sauce: Option<Sauce>,
-    pub title: String,
-    pub author: String,
-    pub group: String,
-    /// Comment lines joined with `\n`.
-    pub comments: String,
-    pub ice_colors: bool,
-    pub use_9px_font: bool,
-    /// `Some(false)` forces 16-colour output (the "Extended Colors" toggle); otherwise extended
-    /// colours are written whenever the document contains any.
-    pub extended_colors: Option<bool>,
-    /// Commodore 64 background override (replaces every cell's background when set).
-    pub c64_background: Option<u8>,
-}
+pub use crate::document::{Block, Document, PaletteKind};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ParseOptions {
@@ -620,34 +568,7 @@ pub fn parse(bytes: &[u8], options: &ParseOptions) -> Document {
     data.resize(cells, BLANK);
     data.truncate(cells);
 
-    let font_name = match &sauce {
-        Some(s) if !s.font_name.is_empty() => s.font_name.clone(),
-        _ => "IBM VGA".to_string(),
-    };
-    let palette = if font_name == "C64 PETSCII unshifted" || font_name == "C64 PETSCII shifted" {
-        PaletteKind::C64
-    } else {
-        PaletteKind::Ega
-    };
-    let text = |f: fn(&Sauce) -> &String| sauce.as_ref().map(|s| f(s).clone()).unwrap_or_default();
-    Document {
-        columns,
-        rows,
-        data,
-        palette,
-        font_name,
-        custom_colors: screen.unique_custom_colors(),
-        title: text(|s| &s.title),
-        author: text(|s| &s.author),
-        group: text(|s| &s.group),
-        comments: sauce
-            .as_ref()
-            .map(|s| s.comments.join("\n"))
-            .unwrap_or_default(),
-        ice_colors: sauce.as_ref().is_some_and(|s| s.ice_colors()),
-        use_9px_font: sauce.as_ref().is_some_and(|s| s.use_9px_font()),
-        extended_colors: None,
-        c64_background: None,
-        sauce,
-    }
+    let mut doc = base_document(sauce, columns, rows, data);
+    doc.custom_colors = screen.unique_custom_colors();
+    doc
 }

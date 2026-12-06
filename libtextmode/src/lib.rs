@@ -9,6 +9,10 @@ mod palette_tables;
 
 pub mod ansi;
 pub mod ansi_encode;
+pub mod binary_text;
+pub mod ctrla;
+pub mod document;
 pub mod encodings;
 pub mod palette;
 pub mod sauce;
+pub mod xbin;

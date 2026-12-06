@@ -16,7 +16,7 @@ converter, a server and a WebAssembly build.
 | `palette` | EGA, C64 and 256-colour palettes, checked against the JS implementation |
 | `ansi` reader | Parser, column detection and 256/true-colour support; matches the JS parser on a 51-file corpus |
 | `ansi_encode` | Legacy 16-colour, extended (256/true-colour) and UTF-8 export, plus the SAUCE trailer; matches the JS encoder on 204 outputs (4 variants x 51 files) |
-| BIN, XBin, Ctrl-A | next |
+| `binary_text`, `xbin`, `ctrla` | Readers and writers for BIN, XBin (incl. compression, fonts, palettes) and Ctrl-A; checked against the JS on 150 generated files plus hand-built edge cases |
 | TDF fonts, layers, `.mob` | planned |
 
 ## Target platforms
@@ -47,6 +47,8 @@ The parser reproduces the legacy behaviour, quirks included, so that existing ar
 * A cursor jump far beyond the buffer fills the gap with blanks; the JS version leaves undefined holes.
 * A SAUCE title, author or group longer than its field is truncated; the JS writer throws a `RangeError`.
 * Comments made only of blank lines write no comment block; the JS writer writes an empty one.
+* XBin files are written with a single SAUCE record; the JS writer accidentally embedded a second one inside the cell data.
+* XBin files with too little cell data read the missing cells as blanks; the JS leaves `undefined` holes.
 * The 9-pixel font flag is read from bit 2 only, like the JS reader (the SAUCE spec uses two bits).
 
 ## Development
@@ -67,6 +69,7 @@ node tools/gen_fixtures.js /path/to/moebius/app/libtextmode
 python3 tools/gen_tables.py     # regenerates the Rust lookup tables from the fixtures
 node tools/gen_ansi_oracle.js /path/to/moebius     # parser corpus + expected cell dumps
 node tools/gen_encode_oracle.js /path/to/moebius   # encoder outputs for 4 variants per file
+node tools/gen_formats_oracle.js /path/to/moebius  # BIN / XBin / Ctrl-A files and reader dumps
 ```
 
 ## Licence

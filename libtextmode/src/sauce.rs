@@ -4,6 +4,8 @@
 //! comment block (`COMNT` + 64-byte lines) and a `SUB` (0x1A) end-of-file marker.
 //! Spec: <http://www.acid.org/info/sauce/sauce.htm>
 
+use crate::document::Document;
+
 pub const RECORD_SIZE: usize = 128;
 const COMMENT_ID: &[u8] = b"COMNT";
 const COMMENT_LINE: usize = 64;
@@ -202,6 +204,79 @@ pub fn write(s: &Sauce) -> Vec<u8> {
     rec[106..106 + n].copy_from_slice(&font[..n]);
     out.extend_from_slice(&rec);
     out
+}
+
+/// Split free-text comments into SAUCE comment lines: each paragraph is cut into 64 character
+/// chunks and every chunk is trimmed, as the legacy writer does.
+pub(crate) fn comment_lines(comments: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    for paragraph in comments.split('\n') {
+        let chars: Vec<char> = paragraph.chars().collect();
+        let mut chunk_index = 0;
+        loop {
+            let chunk: String = chars.iter().skip(chunk_index * 64).take(64).collect();
+            let trimmed = chunk.trim();
+            if trimmed.is_empty() {
+                break;
+            }
+            lines.push(trimmed.to_string());
+            chunk_index += 1;
+        }
+    }
+    lines
+}
+
+/// Which flavour of file a SAUCE record describes; each stores the canvas size differently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RecordKind {
+    Ansi,
+    Bin,
+    XBin,
+}
+
+/// Append the SUB / comment block / SAUCE record that the legacy writers produce.
+pub(crate) fn append_record(
+    doc: &Document,
+    bytes: Vec<u8>,
+    kind: RecordKind,
+    date: &str,
+) -> Vec<u8> {
+    let mut flags = 0u8;
+    if kind != RecordKind::XBin {
+        if doc.ice_colors {
+            flags |= 1;
+        }
+        flags += if doc.use_9px_font { 1 << 2 } else { 1 << 1 };
+        flags += 1 << 4;
+    }
+    let (data_type, file_type, t_info1, t_info2) = match kind {
+        RecordKind::Ansi => (DataType::Character, 1, doc.columns as u16, doc.rows as u16),
+        RecordKind::Bin => (DataType::BinaryText, (doc.columns / 2) as u8, 0, 0),
+        RecordKind::XBin => (DataType::XBin, 0, doc.columns as u16, doc.rows as u16),
+    };
+    let record = Sauce {
+        title: doc.title.clone(),
+        author: doc.author.clone(),
+        group: doc.group.clone(),
+        date: date.to_string(),
+        file_size: bytes.len() as u32,
+        data_type,
+        file_type,
+        t_info1,
+        t_info2,
+        t_info3: 0,
+        t_info4: 0,
+        flags,
+        font_name: if kind == RecordKind::XBin {
+            String::new()
+        } else {
+            doc.font_name.clone()
+        },
+        comments: comment_lines(&doc.comments),
+    };
+    let mut file = bytes;
+    file.extend(write(&record));
+    file
 }
 
 #[cfg(test)]

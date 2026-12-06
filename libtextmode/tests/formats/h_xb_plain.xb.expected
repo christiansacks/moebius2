@@ -1,0 +1,9 @@
+columns 4
+rows 2
+palette ega
+font IBM VGA
+ice 0
+fheight 16
+fontbytes -
+row 0 66,15,1 67,14,1 68,13,1 69,12,1
+row 1 70,11,1 71,10,1 72,9,1 73,8,1

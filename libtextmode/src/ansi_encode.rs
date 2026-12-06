@@ -6,20 +6,12 @@
 //! unreliable `ESC[22m` or the 9x bright range), trailing spaces trimmed, and a hard CRLF at the
 //! end of every row.
 
-use crate::ansi::{Block, Document};
+use crate::document::{Block, Document};
 use crate::encodings::cp437_to_unicode;
 use crate::palette::Rgb;
-use crate::sauce::{self, DataType, Sauce};
+use crate::sauce;
 
-#[derive(Debug, Clone, Default)]
-pub struct EncodeOptions {
-    /// Return only the art, without the SUB / comments / SAUCE trailer.
-    pub save_without_sauce: bool,
-    /// UTF-8 text export (uses `ESC[38;5;N` for the 16 colours, LF line endings, no SAUCE).
-    pub utf8: bool,
-    /// SAUCE date `CCYYMMDD`. Passed in so the writer stays free of clocks and I/O.
-    pub date: String,
-}
+pub use crate::document::EncodeOptions;
 
 /// BIN/IBM colour order to ANSI order (the mapping is its own inverse).
 fn bin_to_ansi_colour(c: u8) -> u8 {
@@ -340,26 +332,6 @@ fn encode_legacy(doc: &Document, utf8: bool) -> Vec<u8> {
     out
 }
 
-/// Split free-text comments into SAUCE comment lines: each paragraph is cut into 64 character
-/// chunks and every chunk is trimmed, as the legacy writer does.
-fn comment_lines(comments: &str) -> Vec<String> {
-    let mut lines = Vec::new();
-    for paragraph in comments.split('\n') {
-        let chars: Vec<char> = paragraph.chars().collect();
-        let mut chunk_index = 0;
-        loop {
-            let chunk: String = chars.iter().skip(chunk_index * 64).take(64).collect();
-            let trimmed = chunk.trim();
-            if trimmed.is_empty() {
-                break;
-            }
-            lines.push(trimmed.to_string());
-            chunk_index += 1;
-        }
-    }
-    lines
-}
-
 /// Encode a document as an `.ans` file (or UTF-8 text when `options.utf8` is set).
 pub fn encode(doc: &Document, options: &EncodeOptions) -> Vec<u8> {
     let use_extended =
@@ -373,31 +345,7 @@ pub fn encode(doc: &Document, options: &EncodeOptions) -> Vec<u8> {
         return bytes;
     }
 
-    let mut flags = 0u8;
-    if doc.ice_colors {
-        flags |= 1;
-    }
-    flags += if doc.use_9px_font { 1 << 2 } else { 1 << 1 };
-    flags += 1 << 4;
-    let record = Sauce {
-        title: doc.title.clone(),
-        author: doc.author.clone(),
-        group: doc.group.clone(),
-        date: options.date.clone(),
-        file_size: bytes.len() as u32,
-        data_type: DataType::Character,
-        file_type: 1,
-        t_info1: doc.columns as u16,
-        t_info2: doc.rows as u16,
-        t_info3: 0,
-        t_info4: 0,
-        flags,
-        font_name: doc.font_name.clone(),
-        comments: comment_lines(&doc.comments),
-    };
-    let mut file = bytes;
-    file.extend(sauce::write(&record));
-    file
+    sauce::append_record(doc, bytes, sauce::RecordKind::Ansi, &options.date)
 }
 
 #[cfg(test)]
@@ -516,7 +464,7 @@ mod tests {
     #[test]
     fn comment_lines_wrap_at_64_and_skip_blanks() {
         let long = "x".repeat(70);
-        let lines = comment_lines(&format!("{long}\n\n   \nend"));
+        let lines = sauce::comment_lines(&format!("{long}\n\n   \nend"));
         assert_eq!(lines.len(), 3);
         assert_eq!(lines[0].len(), 64);
         assert_eq!(lines[1], "x".repeat(6));
