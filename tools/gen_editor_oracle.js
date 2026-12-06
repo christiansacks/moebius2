@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const {load} = require("./legacy_editor.js");
 const [root, out] = [process.argv[2], process.argv[3]];
-const {doc, brushes, toolbar, tools, mouse, palette} = load(root);
+const {doc, brushes, toolbar, tools, mouse, palette, cursor} = load(root);
 const SHAPES = ["line", "rect_filled", "rect_outline", "ellipse_filled", "ellipse_outline", "fill"];
 const SHAPE_MODE = {line: tools.modes.LINE, rect_filled: tools.modes.RECTANGLE_FILLED, rect_outline: tools.modes.RECTANGLE_OUTLINE, ellipse_filled: tools.modes.ELLIPSE_FILLED, ellipse_outline: tools.modes.ELLIPSE_OUTLINE, fill: tools.modes.FILL};
 
@@ -30,6 +30,7 @@ async function scenario(seed) {
         return b;
     });
     await doc.new_document({columns, rows, data});
+    const extended0 = !!doc.extended_colors;
     doc.undo_history.reset_undos();
     const color = () => {
         const c = {col: ri(16), rgb: null, idx: null};
@@ -97,11 +98,15 @@ async function scenario(seed) {
         const [name, ...a] = op;
         const u = (v) => v === null ? undefined : v;
         switch (name) {
-            case "palette": Object.assign(palette, {fg: a[0], bg: a[1], fg_rgb: u(a[2]), bg_rgb: u(a[3]), fg_idx: u(a[4]), bg_idx: u(a[5])}); break;
+            case "palette":
+                palette.fg = a[0]; palette.bg = a[1];
+                if (a[2]) palette.set_truecolor_fg(a[2].r, a[2].g, a[2].b); else if (a[4] !== null) palette.set_extended_fg(a[4]);
+                if (a[3]) palette.set_truecolor_bg(a[3].r, a[3].g, a[3].b); else if (a[5] !== null) palette.set_extended_bg(a[5]);
+                break;
             case "mode": toolbar.mode = a[0]; break;
             case "colorize_sides": toolbar.colorize_fg = a[0]; toolbar.colorize_bg = a[1]; break;
             case "shape": {
-                tools.emit("start", SHAPE_MODE[a[0]]);
+                tools.start(SHAPE_MODE[a[0]]);
                 const button = a[7] ? 0 : 2;
                 mouse.start = {x: a[1], y: a[2], half_y: a[3]};
                 mouse.emit("down", a[1], a[2], a[3], true, button, a[8]);
@@ -134,8 +139,9 @@ async function scenario(seed) {
     }
     // reset shared state
     toolbar.brush_size = 1; toolbar.custom_block_index = 176; toolbar.mode = 0; toolbar.colorize_fg = toolbar.colorize_bg = true; doc.mirror_mode = false;
-    Object.assign(palette, {fg: 7, bg: 0, fg_rgb: undefined, bg_rgb: undefined, fg_idx: undefined, bg_idx: undefined});
-    return {seed, columns, rows, initial, ops, grids};
+    palette.fg = 7; palette.bg = 0;
+    tools.emit("start", -1); tools.mode = undefined; cursor.hide(); cursor.start_editing_mode(); cursor.move_to(0, 0);
+    return {seed, columns, rows, extended0, initial, ops, grids};
 }
 
 (async () => {

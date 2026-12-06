@@ -4,7 +4,7 @@
 use libtextmode::document::{Block, Document};
 use libtextmode::json::{self, Value};
 use libtextmode::palette::Rgb;
-use moebius2_editor::{Colors, Editor, Ext, Mode, Press, Pt};
+use moebius2_editor::{Editor, Ext, Mode, Press, Pt, Tool};
 
 fn num(v: &Value) -> i64 {
     v.as_f64().expect("number") as i64
@@ -185,13 +185,17 @@ fn apply(ed: &mut Editor, op: &[Value]) {
             opt_idx(&a[10]),
         ),
         "palette" => {
-            ed.colors = Colors {
-                fg: c8(0),
-                bg: c8(1),
-                fg_rgb: opt_rgb(&a[2]),
-                bg_rgb: opt_rgb(&a[3]),
-                fg_idx: opt_idx(&a[4]),
-                bg_idx: opt_idx(&a[5]),
+            ed.set_fg(c8(0));
+            ed.set_bg(c8(1));
+            if let Some(c) = opt_rgb(&a[2]) {
+                ed.set_truecolor_fg(c.r, c.g, c.b);
+            } else if let Some(i) = opt_idx(&a[4]) {
+                ed.set_extended_fg(i);
+            }
+            if let Some(c) = opt_rgb(&a[3]) {
+                ed.set_truecolor_bg(c.r, c.g, c.b);
+            } else if let Some(i) = opt_idx(&a[5]) {
+                ed.set_extended_bg(i);
             }
         }
         "mode" => {
@@ -215,6 +219,14 @@ fn apply(ed: &mut Editor, op: &[Value]) {
                 y: n(i + 1),
                 half_y: n(i + 2),
             };
+            ed.start_tool(match tool {
+                "line" => Tool::Line,
+                "rect_filled" => Tool::RectangleFilled,
+                "rect_outline" => Tool::RectangleOutline,
+                "ellipse_filled" => Tool::EllipseFilled,
+                "ellipse_outline" => Tool::EllipseOutline,
+                _ => Tool::Fill,
+            });
             let press = Press {
                 left: b(7),
                 shift: b(8),
@@ -308,6 +320,7 @@ fn sessions_match_legacy_editor() {
             .iter()
             .map(|c| parse_cell(c).unwrap())
             .collect();
+        doc.extended_colors = Some(s.get("extended0").unwrap().as_bool().unwrap());
         let mut ed = Editor::new(doc);
         let ops = s.get("ops").unwrap().as_array().unwrap();
         let grids = s.get("grids").unwrap().as_array().unwrap();

@@ -13,22 +13,47 @@ function load(root) {
         construct: () => ghost(),
         set: () => true,
     });
-    global.document = ghost();
+    const viewport = {scrollLeft: 0, scrollTop: 0, getBoundingClientRect: () => ({height: 96, width: 640})};
+    const dom = ghost();
+    global.document = new Proxy(dom, {get: (t, k) => k === "getElementById" ? (id) => (id === "viewport" ? viewport : ghost()) : t[k]});
     global.window = ghost();
     global.navigator = {userAgent: "node"};
     global.requestAnimationFrame = () => 0;
 
     const events = require("events");
-    const tools = Object.assign(new events.EventEmitter(), {modes: {BRUSH: 0, ELLIPSE_FILLED: 1, ELLIPSE_OUTLINE: 2, FILL: 3, FONT: 4, LINE: 5, RECTANGLE_FILLED: 6, RECTANGLE_OUTLINE: 7, SAMPLE: 8, SELECT: 9, SHIFTER: 10}});
+    const tools = Object.assign(new events.EventEmitter(), {
+        modes: {SELECT: 0, BRUSH: 1, SHIFTER: 2, LINE: 3, RECTANGLE_OUTLINE: 4, RECTANGLE_FILLED: 5, ELLIPSE_OUTLINE: 6, ELLIPSE_FILLED: 7, FILL: 8, SAMPLE: 9, MOVE_REFERENCE: 10, FONT: 11},
+        mode: undefined,
+        start(m) { if (m == this.mode) return; this.previous_mode = this.mode; this.mode = m; this.emit("start", m); },
+    });
     const mouse = Object.assign(new events.EventEmitter(), {start: {x: 0, y: 0, half_y: 0}, started: false, buttons: {LEFT: 0, MIDDLE: 1, RIGHT: 2}, record_start() {}, escape() {}});
-    const keyboard = new events.EventEmitter();
-    const palette = {fg: 7, bg: 0, fg_rgb: undefined, bg_rgb: undefined, fg_idx: undefined, bg_idx: undefined, draw_colors() { return {fg: this.fg, bg: this.bg, fg_rgb: this.fg_rgb, bg_rgb: this.bg_rgb, fg_idx: this.fg_idx, bg_idx: this.bg_idx}; }, select_attribute() {}};
-    const toolbar = {show_brush() {}, show_sample() {}, set_sample() {}, change_custom_brush() {}, brush_size: 1, custom_block_index: 176, mode: 0, modes: {HALF_BLOCK: 0, CUSTOM_BLOCK: 1, SHADING_BLOCK: 2, REPLACE_COLOR: 3, BLINK: 4, COLORIZE: 5}, colorize_fg: true, colorize_bg: true};
+    const keyboard = Object.assign(new events.EventEmitter(), {insert_mode: false, overwrite_mode: false});
+    const {palette_256} = require(path.join(app, "libtextmode", "palette.js"));
+    let docref;
+    const palette = {
+        fg_value: 7, bg_value: 0, fg_rgb: null, bg_rgb: null, fg_idx: null, bg_idx: null,
+        get fg() { return this.fg_value; }, set fg(v) { this.fg_value = v; this.fg_rgb = null; this.fg_idx = null; },
+        get bg() { return this.bg_value; }, set bg(v) { this.bg_value = v; this.bg_rgb = null; this.bg_idx = null; },
+        set_extended_fg(i) { this.fg_idx = i; this.fg_rgb = palette_256[i]; if (!docref.extended_colors) docref.extended_colors = true; },
+        set_extended_bg(i) { this.bg_idx = i; this.bg_rgb = palette_256[i]; if (!docref.extended_colors) docref.extended_colors = true; },
+        set_truecolor_fg(r, g, b) { this.fg_idx = null; this.fg_rgb = {r, g, b}; if (!docref.extended_colors) docref.extended_colors = true; },
+        set_truecolor_bg(r, g, b) { this.bg_idx = null; this.bg_rgb = {r, g, b}; if (!docref.extended_colors) docref.extended_colors = true; },
+        draw_colors() { return {fg: this.fg_value, bg: this.bg_value, fg_rgb: this.fg_rgb || undefined, bg_rgb: this.bg_rgb || undefined, fg_idx: this.fg_idx !== null ? this.fg_idx : undefined, bg_idx: this.bg_idx !== null ? this.bg_idx : undefined}; },
+        select_attribute() {},
+    };
+    const clip_state = {copied: null, paste: null};
+    const clipboard = {
+        async copy(blocks) { clip_state.copied = JSON.parse(JSON.stringify(blocks)); },
+        async paste_blocks() { return clip_state.paste ? JSON.parse(JSON.stringify(clip_state.paste)) : undefined; },
+        async paste(x, y) { const b = await this.paste_blocks(); if (b) docref.place(b, x, y); },
+    };
+    const toolbar = {on() {}, show_select() {}, show_brush() {}, show_sample() {}, set_sample() {}, change_custom_brush() {}, fkeys: [[]], fkey_index: 0, f_key(n) { return this.fkeys[this.fkey_index][n]; }, brush_size: 1, custom_block_index: 176, mode: 0, modes: {HALF_BLOCK: 0, CUSTOM_BLOCK: 1, SHADING_BLOCK: 2, REPLACE_COLOR: 3, BLINK: 4, COLORIZE: 5}, colorize_fg: true, colorize_bg: true};
     const stubs = {
         electron: ghost(),
         "../senders": {on() {}, send() {}, send_sync() {}, msg_box() { return 0; }},
         "./ui/chat": ghost(),
-        "../ui/ui": {toolbar, tools},
+        "../ui/ui": {toolbar, tools, statusbar: ghost()},
+        "./clipboard": clipboard,
         "../input/mouse": mouse,
         "../input/keyboard": keyboard,
         "../palette": palette,
@@ -43,21 +68,25 @@ function load(root) {
 
     const L = require(path.join(app, "libtextmode", "libtextmode.js"));
     // The renderer needs a browser canvas; the editing code only needs these calls to succeed.
-    const fake_render = {font: {width: 8, height: 16}, ice_color_collection: [], blink_off_collection: [], blink_on_collection: [], maximum_rows: 100};
+    const fake_render = {font: {width: 8, height: 16, draw_cursor() {}}, ice_color_collection: [], blink_off_collection: [], blink_on_collection: [], maximum_rows: 100};
     L.render = async () => fake_render;
+    L.render_split = async () => fake_render;
+    L.render_blocks = () => ghost();
     L.render_at = () => {};
     L.render_insert_column = L.render_delete_column = L.render_insert_row = L.render_delete_row = () => {};
     L.render_scroll_canvas_up = L.render_scroll_canvas_down = L.render_scroll_canvas_left = L.render_scroll_canvas_right = () => {};
 
     const doc = require(path.join(app, "document", "doc.js"));
     const brushes = require(path.join(app, "document", "tools", "brushes.js"));
+    docref = doc;
     const T = path.join(app, "document", "tools");
     for (const f of ["line", "rectangle_filled", "rectangle_outline", "ellipse_filled", "ellipse_outline", "fill"]) require(path.join(T, f + ".js"));
+    const cursor = require(path.join(T, "cursor.js"));
+    require(path.join(T, "select.js"));
     Module._load = original;
     // Rendering (fonts, canvases) is irrelevant to the cell edits under test.
-    doc.start_rendering = async () => {};
     doc.ready = () => {};
-    return {doc, brushes, toolbar, L, tools, mouse, palette};
+    return {doc, brushes, toolbar, L, tools, mouse, palette, cursor, keyboard, clip_state};
 }
 
 module.exports = {load};

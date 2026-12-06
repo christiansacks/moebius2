@@ -1,7 +1,7 @@
 //! The shape tools: line, rectangles, ellipses and flood fill. Each acts when the mouse button is
 //! released (the live preview belongs to the UI), using the current drawing mode and colours.
 
-use crate::{Editor, Ext};
+use crate::{Editor, Ext, Tool};
 use libtextmode::palette::Rgb;
 
 /// What the brush-style tools paint with (the toolbar's mode selector).
@@ -168,6 +168,19 @@ impl Editor {
         let coords = ellipse_coords(sx, sy, dx, dy);
         for pair in coords.chunks(2) {
             self.segment(p, pair[0].0 - 1, pair[0].1, pair[1].0, pair[1].1);
+        }
+    }
+
+    /// Mouse button pressed on a canvas cell: routed to the active tool (Select moves the cursor,
+    /// Fill floods). Returns `false` when a fill needs the user's confirmation first.
+    pub fn mouse_down(&mut self, at: Pt, is_legal: bool, p: Press, confirmed: bool) -> bool {
+        match self.tool {
+            Some(Tool::Select) => {
+                self.select_mouse_down(at.x, at.y, is_legal);
+                true
+            }
+            Some(Tool::Fill) if is_legal => self.tool_fill(at, p, confirmed),
+            _ => true,
         }
     }
 

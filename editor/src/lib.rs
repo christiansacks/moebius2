@@ -8,11 +8,13 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod brushes;
+mod cursor;
 mod halfblock;
 mod ops;
 pub mod tools;
 mod undo;
 
+pub use cursor::{Cursor, CursorMode, LineCommand, MoveKey, ScrollDir, Selection, Tool};
 use libtextmode::document::{Block, Document, BLANK};
 use libtextmode::edit::flip_code_x;
 use libtextmode::layers::{composite_cell_at, make_layer};
@@ -65,6 +67,14 @@ pub struct Editor {
     /// Which sides the Colorize mode changes.
     pub colorize_fg: bool,
     pub colorize_bg: bool,
+    pub cursor: Cursor,
+    pub tool: Option<Tool>,
+    pub insert_mode: bool,
+    pub overwrite_mode: bool,
+    /// Characters on the F-keys of the current set.
+    pub fkeys: [u8; 12],
+    /// The last block copied or cut (what the system clipboard holds).
+    pub clipboard: Option<Clip>,
     /// Edits waiting to be sent: `(x, y, block)`.
     pub outbox: Vec<(usize, usize, Block)>,
     /// Where undo/redo last asked the text cursor to go (taken by the cursor logic).
@@ -86,6 +96,12 @@ impl Editor {
             colors: Colors::default(),
             colorize_fg: true,
             colorize_bg: true,
+            cursor: Cursor::default(),
+            tool: None,
+            insert_mode: false,
+            overwrite_mode: false,
+            fkeys: [0; 12],
+            clipboard: None,
             outbox: Vec::new(),
             undo_cursor: None,
             undo: Vec::new(),
@@ -145,6 +161,7 @@ impl Editor {
         if let Some(chunk) = self.undo.pop() {
             let inverse = self.apply_chunk(chunk, false);
             self.redo.push(inverse);
+            self.follow_undo_cursor();
         }
     }
 
@@ -152,6 +169,7 @@ impl Editor {
         if let Some(chunk) = self.redo.pop() {
             let inverse = self.apply_chunk(chunk, true);
             self.undo.push(inverse);
+            self.follow_undo_cursor();
         }
     }
 
