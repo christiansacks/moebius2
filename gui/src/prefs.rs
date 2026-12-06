@@ -1,12 +1,49 @@
-//! Small persistent settings (currently the TDF font folder), kept in a JSON file in the user's
-//! configuration directory.
+//! Persistent settings, kept as JSON in the user's configuration directory. The names follow the
+//! legacy `prefs.js` where an equivalent exists.
 
 use libtextmode::json::{self, Value};
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Prefs {
     pub tdf_dir: String,
+    pub nick: String,
+    pub group: String,
+    pub use_numpad: bool,
+    pub use_shift: bool,
+    pub use_flashing_cursor: bool,
+    pub hide_scrollbars: bool,
+    pub unsaved_changes: bool,
+    pub use_pixel_aliasing: bool,
+    pub new_document_rows: usize,
+    pub smallscale_guide: bool,
+    /// `None` means the built-in defaults.
+    pub fkeys: Option<Vec<[u8; 12]>>,
+    pub default_fkeys: usize,
+    pub server: String,
+    pub last_dir: String,
+}
+
+impl Default for Prefs {
+    fn default() -> Prefs {
+        Prefs {
+            tdf_dir: String::new(),
+            nick: "Anonymous".into(),
+            group: String::new(),
+            use_numpad: false,
+            use_shift: true,
+            use_flashing_cursor: false,
+            hide_scrollbars: false,
+            unsaved_changes: true,
+            use_pixel_aliasing: false,
+            new_document_rows: 25,
+            smallscale_guide: false,
+            fkeys: None,
+            default_fkeys: 5,
+            server: "localhost".into(),
+            last_dir: String::new(),
+        }
+    }
 }
 
 fn file() -> Option<PathBuf> {
@@ -23,16 +60,104 @@ fn file() -> Option<PathBuf> {
 }
 
 impl Prefs {
-    pub fn load() -> Prefs {
+    pub fn parse(text: &str) -> Prefs {
         let mut p = Prefs::default();
-        if let Some(text) = file().and_then(|f| std::fs::read_to_string(f).ok()) {
-            if let Ok(v) = json::parse(&text) {
-                if let Some(s) = v.get("tdf_dir").and_then(Value::as_str) {
-                    p.tdf_dir = s.to_string();
-                }
+        let Ok(v) = json::parse(text) else { return p };
+        let s = |k: &str, out: &mut String| {
+            if let Some(x) = v.get(k).and_then(Value::as_str) {
+                *out = x.to_string();
+            }
+        };
+        let b = |k: &str, out: &mut bool| {
+            if let Some(x) = v.get(k).and_then(Value::as_bool) {
+                *out = x;
+            }
+        };
+        s("tdf_dir", &mut p.tdf_dir);
+        s("nick", &mut p.nick);
+        s("group", &mut p.group);
+        s("server", &mut p.server);
+        s("last_dir", &mut p.last_dir);
+        b("use_numpad", &mut p.use_numpad);
+        b("use_shift", &mut p.use_shift);
+        b("use_flashing_cursor", &mut p.use_flashing_cursor);
+        b("hide_scrollbars", &mut p.hide_scrollbars);
+        b("unsaved_changes", &mut p.unsaved_changes);
+        b("use_pixel_aliasing", &mut p.use_pixel_aliasing);
+        b("smallscale_guide", &mut p.smallscale_guide);
+        if let Some(n) = v.get("new_document_rows").and_then(Value::as_f64) {
+            p.new_document_rows = (n as usize).clamp(1, 100_000);
+        }
+        if let Some(n) = v.get("default_fkeys").and_then(Value::as_f64) {
+            p.default_fkeys = n as usize;
+        }
+        if let Some(sets) = v.get("fkeys").and_then(Value::as_array) {
+            let parsed: Vec<[u8; 12]> = sets
+                .iter()
+                .filter_map(|set| {
+                    let row = set.as_array()?;
+                    let mut out = [32u8; 12];
+                    for (i, c) in row.iter().take(12).enumerate() {
+                        out[i] = c.as_f64()? as u8;
+                    }
+                    Some(out)
+                })
+                .collect();
+            // Like the legacy app, a list of the old length (16) is replaced by the defaults.
+            if parsed.len() > 16 {
+                p.fkeys = Some(parsed);
             }
         }
         p
+    }
+
+    pub fn to_json(&self) -> String {
+        let s = |x: &str| Value::Str(x.to_string());
+        let mut o = vec![
+            ("tdf_dir".to_string(), s(&self.tdf_dir)),
+            ("nick".into(), s(&self.nick)),
+            ("group".into(), s(&self.group)),
+            ("server".into(), s(&self.server)),
+            ("last_dir".into(), s(&self.last_dir)),
+            ("use_numpad".into(), Value::Bool(self.use_numpad)),
+            ("use_shift".into(), Value::Bool(self.use_shift)),
+            (
+                "use_flashing_cursor".into(),
+                Value::Bool(self.use_flashing_cursor),
+            ),
+            ("hide_scrollbars".into(), Value::Bool(self.hide_scrollbars)),
+            ("unsaved_changes".into(), Value::Bool(self.unsaved_changes)),
+            (
+                "use_pixel_aliasing".into(),
+                Value::Bool(self.use_pixel_aliasing),
+            ),
+            (
+                "smallscale_guide".into(),
+                Value::Bool(self.smallscale_guide),
+            ),
+            (
+                "new_document_rows".into(),
+                Value::Num(self.new_document_rows as f64),
+            ),
+            (
+                "default_fkeys".into(),
+                Value::Num(self.default_fkeys as f64),
+            ),
+        ];
+        if let Some(sets) = &self.fkeys {
+            let rows = sets
+                .iter()
+                .map(|r| Value::Arr(r.iter().map(|c| Value::Num(f64::from(*c))).collect()))
+                .collect();
+            o.push(("fkeys".into(), Value::Arr(rows)));
+        }
+        json::write(&Value::Obj(o))
+    }
+
+    pub fn load() -> Prefs {
+        file()
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .map_or_else(Prefs::default, |t| Prefs::parse(&t))
     }
 
     pub fn save(&self) {
@@ -40,7 +165,35 @@ impl Prefs {
         if let Some(dir) = f.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let v = Value::Obj(vec![("tdf_dir".into(), Value::Str(self.tdf_dir.clone()))]);
-        let _ = std::fs::write(f, json::write(&v));
+        let _ = std::fs::write(f, self.to_json());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trip() {
+        let mut p = Prefs {
+            nick: "x".into(),
+            use_numpad: true,
+            new_document_rows: 50,
+            ..Prefs::default()
+        };
+        let mut sets = vec![[32u8; 12]; 20];
+        sets[3][4] = 200;
+        p.fkeys = Some(sets);
+        let q = Prefs::parse(&p.to_json());
+        assert_eq!(q.nick, "x");
+        assert!(q.use_numpad);
+        assert_eq!(q.new_document_rows, 50);
+        assert_eq!(q.fkeys.unwrap()[3][4], 200);
+    }
+
+    #[test]
+    fn short_fkey_list_is_ignored() {
+        let q = Prefs::parse(r#"{"fkeys": [[1,2,3]]}"#);
+        assert!(q.fkeys.is_none());
     }
 }

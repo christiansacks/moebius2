@@ -190,3 +190,95 @@ pub struct Blocks {
     pub rows: usize,
     pub data: Vec<Block>,
 }
+
+fn remove_ice_for_block(b: &Block) -> Block {
+    let make = |fg: u8, bg: u8, code: u8| Block {
+        code,
+        fg,
+        bg,
+        ..BLANK
+    };
+    if b.fg == b.bg {
+        return make(b.bg, 0, 219);
+    }
+    match b.code {
+        0 | 32 | 255 => return make(b.bg, 0, 219),
+        219 => return make(b.fg, 0, 219),
+        _ => {}
+    }
+    if b.fg < 8 {
+        let swapped = match b.code {
+            176 => Some(178),
+            177 => Some(177),
+            178 => Some(176),
+            220 => Some(223),
+            221 => Some(222),
+            222 => Some(221),
+            223 => Some(220),
+            _ => None,
+        };
+        if let Some(code) = swapped {
+            return make(b.bg, b.fg, code);
+        }
+    }
+    make(b.fg, b.bg - 8, b.code)
+}
+
+impl Document {
+    /// A copy without iCE colours: bright backgrounds become shades or block characters
+    /// (legacy `remove_ice_colors`; used by "Remove iCE Colors as New Document").
+    pub fn without_ice_colors(&self) -> Document {
+        let mut doc = Document::new(self.columns, self.rows);
+        doc.palette = self.palette;
+        doc.font_name = self.font_name.clone();
+        doc.use_9px_font = self.use_9px_font;
+        doc.ice_colors = false;
+        doc.data = self
+            .data
+            .iter()
+            .map(|b| {
+                if b.bg >= 8 {
+                    remove_ice_for_block(b)
+                } else {
+                    *b
+                }
+            })
+            .collect();
+        doc
+    }
+}
+
+#[cfg(test)]
+mod ice_tests {
+    use super::*;
+
+    #[test]
+    fn remove_ice_matches_legacy() {
+        let mut doc = Document::new(256, 256);
+        let mut i = 0;
+        for code in 0..=255u8 {
+            for fg in 0..16u8 {
+                for bg in 0..16u8 {
+                    doc.data[i] = Block {
+                        code,
+                        fg,
+                        bg,
+                        ..BLANK
+                    };
+                    i += 1;
+                }
+            }
+        }
+        let out = doc.without_ice_colors();
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in &out.data {
+            for v in [b.code, b.fg, b.bg] {
+                h ^= v as u64;
+                h = h.wrapping_mul(0x100000001b3);
+            }
+        }
+        let want = include_str!("../tests/fixtures/remove_ice.hash");
+        assert_eq!(format!("{h:016x}"), want.trim());
+        assert!(!out.ice_colors);
+    }
+}

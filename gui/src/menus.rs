@@ -1,9 +1,18 @@
 //! The menu bar, keyboard accelerators and the commands behind them (legacy `menu.js`).
 
+use crate::filebrowser::FileBrowser;
 use crate::font_menu::FONT_MENU;
-use crate::{App, Dialog, PathKind, DEFAULT_FKEYS};
+use crate::prefs::Prefs;
+use crate::prefsdialog::PrefsDialog;
+use crate::{App, Dialog, PathKind, Pending, DEFAULT_FKEYS};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
+use libtextmode::document::BLANK;
 use libtextmode::document::{Document, EncodeOptions};
+use moebius2_editor::Clip;
+
+pub const OPEN_EXTS: &[&str] = &[
+    "ans", "xb", "bin", "diz", "asc", "txt", "nfo", "mob", "icy", "msg",
+];
 use libtextmode::formats::{self, Format};
 use moebius2_editor::{Colors, CursorMode, LineCommand, ScrollDir};
 use std::path::Path;
@@ -31,6 +40,15 @@ pub enum Cmd {
     ExportUtf8,
     EditSauce,
     Quit,
+    ImportSelection,
+    ExportSelection,
+    Crop,
+    RemoveIce,
+    Preferences,
+    SelectAttribute,
+    OpenReference,
+    ToggleReference,
+    ClearReference,
     ToggleInsert,
     ToggleOverwrite,
     ToggleMirror,
@@ -137,6 +155,9 @@ fn shortcuts() -> Vec<(KeyboardShortcut, Cmd)> {
         (sc(ca, Key::ArrowLeft), Scroll(ScrollId::Left)),
         (sc(ca, Key::ArrowRight), Scroll(ScrollId::Right)),
         (sc(CTRL, Key::N), New),
+        (sc(CTRL, Key::Comma), Preferences),
+        (sc(Modifiers::ALT, Key::A), SelectAttribute),
+        (sc(CTRL, Key::K), Crop),
         (sc(CTRL, Key::O), Open),
         (sc(CTRL, Key::S), Save),
         (sc(CTRL, Key::I), EditSauce),
@@ -195,14 +216,31 @@ impl App {
     }
 
     pub(crate) fn handle_path(&mut self, kind: PathKind, path: &str) {
-        if kind == PathKind::Open {
-            self.open_path(path);
-            return;
+        match kind {
+            PathKind::Open => return self.open_path(path),
+            PathKind::ReferenceImage => return self.load_reference(path),
+            PathKind::ImportSelection => {
+                match crate::load_document(path) {
+                    Ok(doc) => {
+                        self.ed.start_tool(moebius2_editor::Tool::Select);
+                        let blocks = libtextmode::document::Blocks {
+                            columns: doc.columns,
+                            rows: doc.rows,
+                            data: doc.data,
+                        };
+                        self.ed.set_operation_mode(Clip::from_blocks(&blocks));
+                    }
+                    Err(e) => self.dialog = Dialog::Message(format!("Could not read {path}: {e}")),
+                }
+                return;
+            }
+            _ => {}
         }
         let mut options = EncodeOptions {
             date: formats::today(),
             ..Default::default()
         };
+        let mut export_doc = None;
         let format = match kind {
             PathKind::ExportPng => Format::Png,
             PathKind::ExportApng => Format::Apng,
@@ -214,60 +252,281 @@ impl App {
                 options.save_without_sauce = true;
                 Format::from_path(Path::new(path))
             }
+            PathKind::ExportSelection => {
+                let (sx, sy, dx, dy) = self.ed.reorientate_selection();
+                export_doc = Some(self.clip_document(&self.ed.get_clip(sx, sy, dx, dy)));
+                Format::from_path(Path::new(path))
+            }
             _ => Format::from_path(Path::new(path)),
         };
-        let result = formats::write(&self.ed.doc, format, &options)
+        let doc = export_doc.as_ref().unwrap_or(&self.ed.doc);
+        let result = formats::write(doc, format, &options)
             .map_err(|e| e.to_string())
             .and_then(|bytes| std::fs::write(path, bytes).map_err(|e| e.to_string()));
         match result {
             Ok(()) => {
                 if kind == PathKind::SaveAs {
                     self.path = Some(path.to_string());
+                    self.saved_hash = self.hash;
                 }
+                self.remember_dir(path);
             }
             Err(e) => self.dialog = Dialog::Message(format!("Could not save {path}: {e}")),
         }
     }
 
-    fn path_dialog(&mut self, kind: PathKind, ext: Option<&str>) {
-        let mut p = self.path.clone().unwrap_or_default();
-        if let Some(ext) = ext {
-            if let Some(i) = p.rfind('.') {
-                p.truncate(i);
-            }
-            if !p.is_empty() {
-                p.push('.');
-                p.push_str(ext);
-            }
+    fn remember_dir(&mut self, path: &str) {
+        if let Some(d) = Path::new(path).parent() {
+            self.prefs.last_dir = d.display().to_string();
+            self.prefs.save();
         }
-        self.dialog = Dialog::Path(kind, p);
+    }
+
+    /// A document with this document's settings and the clip's cells (used by crop / export).
+    pub(crate) fn clip_document(&self, clip: &Clip) -> Document {
+        let mut d = Document::new(clip.columns, clip.rows);
+        d.palette = self.ed.doc.palette;
+        d.font_name = self.ed.doc.font_name.clone();
+        d.use_9px_font = self.ed.doc.use_9px_font;
+        d.ice_colors = self.ed.doc.ice_colors;
+        d.title = self.ed.doc.title.clone();
+        d.author = self.ed.doc.author.clone();
+        d.group = self.ed.doc.group.clone();
+        d.data = clip.data.iter().map(|c| c.unwrap_or(BLANK)).collect();
+        d
+    }
+
+    fn browse(
+        &mut self,
+        kind: PathKind,
+        saving: bool,
+        filter: &[&str],
+        ext: &str,
+        suggested: &str,
+    ) {
+        let (title, start) = (
+            match kind {
+                PathKind::Open => "Open",
+                PathKind::SaveAs => "Save As",
+                PathKind::SaveWithoutSauce => "Save Without SAUCE Info",
+                PathKind::ExportPng => "Export As PNG",
+                PathKind::ExportApng => "Export As Animated PNG",
+                PathKind::ExportUtf8 => "Export As UTF-8",
+                PathKind::ImportSelection => "Import Selection",
+                PathKind::ExportSelection => "Export Selection",
+                PathKind::ReferenceImage => "Open Reference Image",
+            },
+            self.path
+                .as_deref()
+                .and_then(|p| Path::new(p).parent())
+                .map(|d| d.display().to_string())
+                .unwrap_or_else(|| self.prefs.last_dir.clone()),
+        );
+        let b = FileBrowser::new(title, saving, &start, suggested, filter, ext);
+        self.dialog = Dialog::File(kind, Box::new(b));
+    }
+
+    fn save_dialog(&mut self, kind: PathKind, ext: &str) {
+        let stem = self
+            .path
+            .as_deref()
+            .and_then(|p| Path::new(p).file_stem())
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "untitled".into());
+        let name = if kind == PathKind::SaveAs {
+            self.path
+                .as_deref()
+                .and_then(|p| Path::new(p).file_name())
+                .map_or_else(
+                    || format!("{stem}.{ext}"),
+                    |n| n.to_string_lossy().to_string(),
+                )
+        } else {
+            format!("{stem}.{ext}")
+        };
+        self.browse(kind, true, &[], ext, &name);
+    }
+
+    pub(crate) fn is_dirty(&self) -> bool {
+        self.hash != self.saved_hash
+    }
+
+    pub(crate) fn proceed(&mut self, pending: Pending) {
+        match pending {
+            Pending::Quit => self.allow_close = true,
+            Pending::New => self.new_document(),
+            Pending::Open => self.browse(PathKind::Open, false, OPEN_EXTS, "", ""),
+        }
+    }
+
+    pub(crate) fn save_then(&mut self, pending: Pending) {
+        match self.path.clone() {
+            Some(p) => {
+                self.handle_path(PathKind::SaveAs, &p);
+                if matches!(self.dialog, Dialog::None) {
+                    self.proceed(pending);
+                }
+            }
+            None => self.save_dialog(PathKind::SaveAs, "ans"),
+        }
+    }
+
+    fn guard(&mut self, pending: Pending) {
+        if self.is_dirty() && self.prefs.unsaved_changes {
+            self.dialog = Dialog::Unsaved(pending);
+        } else {
+            self.proceed(pending);
+        }
+    }
+
+    pub(crate) fn new_document(&mut self) {
+        let doc = Document::new(80, self.prefs.new_document_rows);
+        self.replace_document(doc, None);
+    }
+
+    pub(crate) fn apply_prefs(&mut self, p: Prefs) {
+        self.ed.use_numpad = p.use_numpad;
+        self.ed.use_shift = p.use_shift;
+        if let Some(sets) = &p.fkeys {
+            let index = self.ed.fkey_index;
+            self.ed.fkey_sets = sets.clone();
+            self.ed
+                .change_fkeys(index.min(sets.len().saturating_sub(1)));
+        }
+        self.fkeys_key.2 = usize::MAX;
+        self.prefs = p;
+        self.prefs.save();
+        self.hash = 0;
+    }
+
+    /// Close handling: ask first when there are unsaved changes.
+    pub(crate) fn handle_close(&mut self, ctx: &egui::Context) {
+        let requested = ctx.input(|i| i.viewport().close_requested());
+        if !(requested || self.quit) || self.allow_close {
+            return;
+        }
+        self.quit = false;
+        if self.is_dirty() && self.prefs.unsaved_changes {
+            if requested {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
+            self.dialog = Dialog::Unsaved(Pending::Quit);
+        } else {
+            self.allow_close = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    pub(crate) fn update_title(&mut self, ctx: &egui::Context) {
+        let name = self
+            .path
+            .as_deref()
+            .and_then(|p| Path::new(p).file_name())
+            .map_or_else(
+                || "Untitled".to_string(),
+                |n| n.to_string_lossy().to_string(),
+            );
+        let title = format!(
+            "{}{} — Moebius²",
+            name,
+            if self.is_dirty() { " *" } else { "" }
+        );
+        if title != self.title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+    }
+
+    pub(crate) fn load_reference(&mut self, path: &str) {
+        let loaded = std::fs::read(path)
+            .map_err(|e| e.to_string())
+            .and_then(|b| image::load_from_memory(&b).map_err(|e| e.to_string()));
+        match loaded {
+            Ok(img) => {
+                let rgba = img.to_rgba8();
+                let size = [rgba.width() as usize, rgba.height() as usize];
+                let ci = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
+                self.ref_tex = Some(self.ctx.load_texture(
+                    "reference",
+                    ci,
+                    egui::TextureOptions::LINEAR,
+                ));
+                self.ref_pos = egui::Vec2::ZERO;
+                self.ref_visible = true;
+            }
+            Err(e) => self.dialog = Dialog::Message(format!("Could not open {path}: {e}")),
+        }
+    }
+
+    pub(crate) fn clear_reference(&mut self) {
+        self.ref_tex = None;
+        self.move_ref = false;
+        self.ref_pos = egui::Vec2::ZERO;
     }
 
     pub(crate) fn run(&mut self, cmd: Cmd) {
         use Cmd::*;
         match cmd {
-            New => {
-                self.session = None;
-                let mut ed = moebius2_editor::Editor::new(Document::new(80, 25));
-                ed.fkey_sets = DEFAULT_FKEYS.to_vec();
-                ed.change_fkeys(self.ed.fkey_index);
-                ed.colors = self.ed.colors;
-                ed.mode = self.ed.mode;
-                ed.start_tool(moebius2_editor::Tool::Select);
-                self.ed = ed;
-                self.path = None;
-                self.hash = 0;
-            }
-            Open => self.path_dialog(PathKind::Open, None),
+            New => self.guard(Pending::New),
+            Open => self.guard(Pending::Open),
             Save => match self.path.clone() {
                 Some(p) => self.handle_path(PathKind::SaveAs, &p),
-                None => self.path_dialog(PathKind::SaveAs, None),
+                None => self.save_dialog(PathKind::SaveAs, "ans"),
             },
-            SaveAs => self.path_dialog(PathKind::SaveAs, None),
-            SaveWithoutSauce => self.path_dialog(PathKind::SaveWithoutSauce, None),
-            ExportPng => self.path_dialog(PathKind::ExportPng, Some("png")),
-            ExportApng => self.path_dialog(PathKind::ExportApng, Some("png")),
-            ExportUtf8 => self.path_dialog(PathKind::ExportUtf8, Some("txt")),
+            SaveAs => self.save_dialog(PathKind::SaveAs, "ans"),
+            SaveWithoutSauce => self.save_dialog(PathKind::SaveWithoutSauce, "ans"),
+            ExportPng => self.save_dialog(PathKind::ExportPng, "png"),
+            ExportApng => self.save_dialog(PathKind::ExportApng, "png"),
+            ExportUtf8 => self.save_dialog(PathKind::ExportUtf8, "txt"),
+            ImportSelection => self.browse(PathKind::ImportSelection, false, OPEN_EXTS, "", ""),
+            ExportSelection => {
+                if self.ed.cursor.mode != CursorMode::Editing {
+                    self.save_dialog(PathKind::ExportSelection, "ans");
+                }
+            }
+            Crop => {
+                if self.ed.cursor.mode == CursorMode::Selection {
+                    self.ed.start_operation_mode(false);
+                }
+                if self.ed.cursor.mode == CursorMode::Operation {
+                    if let Some(op) = self.ed.cursor.operation.clone() {
+                        let doc = self.clip_document(&op);
+                        self.ed.deselect();
+                        self.replace_document(doc, None);
+                    }
+                }
+            }
+            RemoveIce => {
+                let doc = self.ed.doc.without_ice_colors();
+                self.replace_document(doc, None);
+            }
+            Preferences => {
+                let doc = &self.ed.doc;
+                let grid = crate::chargrid::CharGrid::new(
+                    &self.ctx,
+                    &doc.font_name,
+                    doc.use_9px_font,
+                    doc.palette,
+                );
+                let d = PrefsDialog::new(
+                    &self.ctx,
+                    &self.prefs,
+                    &self.ed.fkey_sets,
+                    &DEFAULT_FKEYS,
+                    grid,
+                );
+                self.dialog = Dialog::Prefs(Box::new(d));
+            }
+            SelectAttribute => self.dialog = Dialog::SelectAttribute,
+            OpenReference => self.browse(
+                PathKind::ReferenceImage,
+                false,
+                &["png", "jpg", "jpeg"],
+                "",
+                "",
+            ),
+            ToggleReference => self.ref_visible = !self.ref_visible,
+            ClearReference => self.clear_reference(),
             EditSauce => {
                 let d = &self.ed.doc;
                 self.dialog = Dialog::Sauce {
@@ -463,6 +722,8 @@ impl App {
                 self.item(ui, "Export As Animated PNG…", ExportApng);
                 self.item(ui, "Export As UTF-8…", ExportUtf8);
                 ui.separator();
+                self.item(ui, "Preferences…", Preferences);
+                ui.separator();
                 self.item(ui, "Quit", Quit);
             });
             ui.menu_button("Edit", |ui| {
@@ -553,6 +814,9 @@ impl App {
                 ui.separator();
                 self.item(ui, "Start Selection", StartSelection);
                 ui.separator();
+                self.item(ui, "Import…", ImportSelection);
+                self.item_if(ui, sel || op, "Export…", ExportSelection);
+                ui.separator();
                 self.item_if(ui, sel, "Move Block", MoveBlock);
                 self.item_if(ui, sel, "Copy Block", CopyBlock);
                 ui.separator();
@@ -564,6 +828,7 @@ impl App {
                 self.item_if(ui, op, "Flip X", FlipX);
                 self.item_if(ui, op, "Flip Y", FlipY);
                 self.item_if(ui, op, "Center", Center);
+                self.item_if(ui, sel || op, "Crop", Crop);
                 ui.separator();
                 let (transparent, underneath) = self
                     .ed
@@ -587,6 +852,8 @@ impl App {
                 });
             });
             ui.menu_button("Colors", |ui| {
+                self.item(ui, "Select Attribute", SelectAttribute);
+                ui.separator();
                 self.item(ui, "Use Attribute Under Cursor", AttributeUnderCursor);
                 ui.separator();
                 self.item(ui, "Previous Foreground Color", PrevFg);
@@ -605,6 +872,8 @@ impl App {
                     self.ed.doc.has_extended_colors(),
                     ExtendedColors,
                 );
+                ui.separator();
+                self.item(ui, "Remove iCE Colors as New Document", RemoveIce);
             });
             ui.menu_button("View", |ui| {
                 self.item(ui, "Keyboard Mode", Tool(ToolId::Keyboard));
@@ -653,6 +922,16 @@ impl App {
                         });
                     }
                 });
+                ui.separator();
+                self.item(ui, "Open Reference Image…", OpenReference);
+                self.item_if(
+                    ui,
+                    self.ref_tex.is_some(),
+                    "Toggle Reference Image",
+                    ToggleReference,
+                );
+                self.item_if(ui, self.ref_tex.is_some(), "Clear", ClearReference);
+                ui.separator();
                 ui.menu_button("Guides", |ui| {
                     for (i, label) in [
                         "Smallscale (80×25)",

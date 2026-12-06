@@ -3,12 +3,17 @@
 //! Layout, sizes and colours follow `app/css/document.css` and `global.css`.
 
 mod animation;
+mod chargrid;
+mod colordialogs;
+mod filebrowser;
 mod font_menu;
 mod fontpicker;
 mod input;
 mod layers;
 mod menus;
 mod prefs;
+mod prefsdialog;
+mod toolbar;
 
 use eframe::egui::{
     self, Align, Color32, ColorImage, FontData, FontDefinitions, FontFamily, FontId, Layout, Pos2,
@@ -18,7 +23,7 @@ use libtextmode::document::{Block, Document, PaletteKind, BLANK};
 use libtextmode::formats::{self, Format};
 use libtextmode::json::Value;
 use libtextmode::{png, render};
-use moebius2_editor::{CursorMode, Editor, Mode, PointerOutcome, Session, Tool};
+use moebius2_editor::{CursorMode, Editor, PointerOutcome, Session, Tool};
 use std::path::Path;
 use std::time::Instant;
 
@@ -83,15 +88,6 @@ const TOOLS: [(Tool, Option<Tool>, &str); 9] = [
     (Tool::Font, None, "Text / TDF font"),
 ];
 
-const MODES: [(Mode, &str); 6] = [
-    (Mode::HalfBlock, "Half block"),
-    (Mode::CustomBlock, "Custom block"),
-    (Mode::ShadingBlock, "Shading block"),
-    (Mode::ReplaceColor, "Replace colour"),
-    (Mode::Blink, "Blink"),
-    (Mode::Colorize, "Colorize"),
-];
-
 type Deferred = Box<dyn FnOnce(&mut App)>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -102,11 +98,31 @@ pub(crate) enum PathKind {
     ExportPng,
     ExportApng,
     ExportUtf8,
+    ImportSelection,
+    ExportSelection,
+    ReferenceImage,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CharTarget {
+    Fkey(usize),
+    Custom,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pending {
+    Quit,
+    New,
+    Open,
 }
 
 pub(crate) enum Dialog {
     None,
-    Path(PathKind, String),
+    File(PathKind, Box<filebrowser::FileBrowser>),
+    Prefs(Box<prefsdialog::PrefsDialog>),
+    SelectAttribute,
+    CharPick(CharTarget, Box<chargrid::CharGrid>),
+    Unsaved(Pending),
     Sauce {
         title: String,
         author: String,
@@ -150,6 +166,18 @@ struct App {
     pub(crate) guides: [bool; 4],
     pub(crate) grid: Option<i64>,
     sample_tex: TextureHandle,
+    custom_tex: TextureHandle,
+    arrow_left: TextureHandle,
+    arrow_right: TextureHandle,
+    ctx: egui::Context,
+    color_pop: colordialogs::ColorPicker,
+    saved_hash: u64,
+    title: String,
+    ref_tex: Option<TextureHandle>,
+    ref_pos: Vec2,
+    ref_visible: bool,
+    move_ref: bool,
+    pub(crate) allow_close: bool,
     prefs: prefs::Prefs,
     palette: [Color32; 16],
     hash: u64,
@@ -231,6 +259,27 @@ fn install_style(ctx: &egui::Context) {
     });
 }
 
+/// A fresh editor for `doc` with the user's preferences applied, keeping colours and mode.
+fn make_editor(doc: Document, prefs: &prefs::Prefs, like: Option<&Editor>) -> Editor {
+    let mut ed = Editor::new(doc);
+    ed.fkey_sets = prefs
+        .fkeys
+        .clone()
+        .unwrap_or_else(|| DEFAULT_FKEYS.to_vec());
+    ed.use_numpad = prefs.use_numpad;
+    ed.use_shift = prefs.use_shift;
+    match like {
+        Some(old) => {
+            ed.change_fkeys(old.fkey_index);
+            ed.colors = old.colors;
+            ed.mode = old.mode;
+        }
+        None => ed.change_fkeys(prefs.default_fkeys),
+    }
+    ed.start_tool(Tool::Select);
+    ed
+}
+
 fn load_document(path: &str) -> Result<Document, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     formats::read(&bytes, Format::from_path(Path::new(path)), None).map_err(|e| e.to_string())
@@ -260,6 +309,12 @@ fn doc_hash(doc: &Document) -> u64 {
         put(u64::from(b.fg_idx.unwrap_or(u32::MAX)) << 32 | u64::from(b.bg_idx.unwrap_or(u32::MAX)));
     }
     put(u64::from(doc.palette == PaletteKind::C64));
+    for t in [&doc.title, &doc.author, &doc.group, &doc.comments] {
+        for b in t.bytes() {
+            put(u64::from(b));
+        }
+        put(0x100);
+    }
     h
 }
 
@@ -273,10 +328,8 @@ impl App {
             None => formats::read(SAMPLE, Format::Ansi, None).expect("sample"),
         };
         let path = std::env::args().nth(1);
-        let mut ed = Editor::new(doc);
-        ed.fkey_sets = DEFAULT_FKEYS.to_vec();
-        ed.change_fkeys(5);
-        ed.start_tool(Tool::Select);
+        let prefs = prefs::Prefs::load();
+        let ed = make_editor(doc, &prefs, None);
         let font = render::Font::for_document(&ed.doc);
         let tex =
             |name: &str| ctx.load_texture(name, ColorImage::example(), TextureOptions::NEAREST);
@@ -325,20 +378,41 @@ impl App {
         .into_iter()
         .map(|(t, b)| (t, load_icon(ctx, "icon", b)))
         .collect();
-        let prefs = prefs::Prefs::load();
+        let mut guides = [false; 4];
+        guides[0] = prefs.smallscale_guide;
         App {
             picker: fontpicker::FontPicker::new(&prefs.tdf_dir),
             layers: layers::LayersState::default(),
             anim: animation::AnimationState::default(),
+            ctx: ctx.clone(),
+            color_pop: colordialogs::ColorPicker::new(),
+            saved_hash: 0,
+            title: String::new(),
+            ref_tex: None,
+            ref_pos: Vec2::ZERO,
+            ref_visible: true,
+            move_ref: false,
+            allow_close: false,
             quit: false,
             show_status: true,
             show_toolbar: true,
             show_preview: true,
             show_layers: true,
             show_chat: true,
-            guides: [false; 4],
+            guides,
             grid: None,
             sample_tex: tex("sample"),
+            custom_tex: tex("custom"),
+            arrow_left: load_icon(
+                ctx,
+                "arrow_left",
+                include_bytes!("../assets/icons/arrow_left.png"),
+            ),
+            arrow_right: load_icon(
+                ctx,
+                "arrow_right",
+                include_bytes!("../assets/icons/arrow_right.png"),
+            ),
             prefs,
             ed,
             font,
@@ -399,7 +473,12 @@ impl App {
             let t = Instant::now();
             self.font = render::Font::for_document(&self.ed.doc);
             let img = render::render(&self.ed.doc, &self.font, self.render_mode());
-            self.canvas.set(color_image(&img), TextureOptions::NEAREST);
+            let filter = if self.prefs.use_pixel_aliasing {
+                TextureOptions::LINEAR
+            } else {
+                TextureOptions::NEAREST
+            };
+            self.canvas.set(color_image(&img), filter);
             let pal = render::display_palette(&self.ed.doc);
             for (i, c) in pal.iter().enumerate() {
                 self.palette[i] = Color32::from_rgb(c.r, c.g, c.b);
@@ -425,19 +504,25 @@ impl App {
         }
     }
 
+    fn replace_document(&mut self, doc: Document, path: Option<String>) {
+        self.session = None;
+        self.anim.stop();
+        self.ed = make_editor(doc, &self.prefs, Some(&self.ed));
+        self.path = path;
+        self.hash = 0;
+        self.refresh();
+        self.saved_hash = self.hash;
+    }
+
     fn open_path(&mut self, path: &str) {
         match load_document(path) {
             Ok(doc) => {
-                self.session = None;
-                let mut ed = Editor::new(doc);
-                ed.fkey_sets = DEFAULT_FKEYS.to_vec();
-                ed.change_fkeys(self.ed.fkey_index);
-                ed.colors = self.ed.colors;
-                ed.mode = self.ed.mode;
-                ed.start_tool(Tool::Select);
-                self.ed = ed;
-                self.path = Some(path.to_string());
-                self.hash = 0;
+                self.replace_document(doc, Some(path.to_string()));
+                self.prefs.last_dir = Path::new(path)
+                    .parent()
+                    .map(|d| d.display().to_string())
+                    .unwrap_or_default();
+                self.prefs.save();
             }
             Err(e) => self.dialog = Dialog::Message(format!("Could not open {path}: {e}")),
         }
@@ -488,7 +573,11 @@ impl App {
     /// 48 px sidebar: colour swatch, 2x8 palette, tool column.
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(SIDEBAR, TOOLBAR), Sense::hover());
+        let (rect, swatch_resp) =
+            ui.allocate_exact_size(Vec2::new(SIDEBAR, TOOLBAR), Sense::click());
+        if swatch_resp.on_hover_text("256 / true colours").clicked() {
+            self.color_pop.open = true;
+        }
         let p = ui.painter();
         let (fg, bg) = (
             usize::from(self.ed.colors.fg) & 15,
@@ -570,11 +659,36 @@ impl App {
                 .interact_pointer_pos()
                 .is_some_and(|p| p.x > rect.center().x);
             if resp.on_hover_text(name).clicked() {
+                self.move_ref = false;
                 self.ed.start_tool(match alt {
                     Some(filled) if right_half => filled,
                     _ => tool,
                 });
             }
+        }
+        self.move_reference_button(ui);
+    }
+
+    fn move_reference_button(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        let enabled = self.ref_tex.is_some();
+        let (rect, resp) = ui.allocate_exact_size(Vec2::new(SIDEBAR, 34.0), Sense::click());
+        if self.move_ref {
+            ui.painter()
+                .rect_filled(rect, 0.0, Color32::from_black_alpha(160));
+        } else if resp.hovered() && enabled {
+            ui.painter()
+                .rect_filled(rect, 0.0, Color32::from_white_alpha(20));
+        }
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "✥",
+            FontId::proportional(20.0),
+            if enabled { TEXT } else { TEXT_DIM },
+        );
+        if resp.on_hover_text("Move reference image").clicked() && enabled {
+            self.move_ref = !self.move_ref;
         }
     }
 
@@ -594,44 +708,8 @@ impl App {
         }
     }
 
-    /// While the Sample tool is active the toolbar shows what is under the pointer.
-    fn sample_bar(&mut self, ui: &mut egui::Ui) {
-        let b = self
-            .ed
-            .at(self.ed.mouse.x, self.ed.mouse.y)
-            .unwrap_or(BLANK);
-        let mut d = Document::new(1, 1);
-        d.palette = self.ed.doc.palette;
-        d.data[0] = b;
-        let img = render::render(&d, &self.font, self.render_mode());
-        self.sample_tex
-            .set(color_image(&img), TextureOptions::NEAREST);
-        let (fg, bg) = (self.block_color(&b, true), self.block_color(&b, false));
-        ui.horizontal_centered(|ui| {
-            ui.add_space(12.0);
-            let (w, h) = (self.font.width as f32 * 2.0, self.font.height as f32 * 2.0);
-            ui.image((self.sample_tex.id(), Vec2::new(w, h)));
-            ui.add_space(12.0);
-            for c in [fg, bg] {
-                let (r, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
-                ui.painter().rect_filled(r, 0.0, c);
-                ui.painter().rect_stroke(
-                    r,
-                    0.0,
-                    Stroke::new(1.0, Color32::from_white_alpha(60)),
-                    egui::StrokeKind::Outside,
-                );
-            }
-            ui.add_space(12.0);
-            ui.label(
-                RichText::new(format!("Code {}   Fg {}   Bg {}", b.code, b.fg, b.bg))
-                    .color(TEXT_DIM),
-            );
-        });
-    }
-
     /// While the Font tool is active the toolbar names the current TDF font.
-    fn font_bar(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn font_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_centered(|ui| {
             ui.add_space(12.0);
             let name = self
@@ -643,70 +721,6 @@ impl App {
             ui.add_space(12.0);
             if ui.button("Change font…").clicked() {
                 self.picker.open = true;
-            }
-        });
-    }
-
-    /// Mode selector, brush size and the F-key strip with its character-set switcher.
-    fn fkey_bar(&mut self, ui: &mut egui::Ui) {
-        match self.ed.tool {
-            Some(Tool::Sample) => return self.sample_bar(ui),
-            Some(Tool::Font) => return self.font_bar(ui),
-            _ => {}
-        }
-        ui.painter().rect_filled(ui.max_rect(), 0.0, DARK_MID);
-        ui.horizontal_centered(|ui| {
-            ui.add_space(8.0);
-            ui.spacing_mut().item_spacing.x = 4.0;
-            let current = MODES
-                .iter()
-                .find(|(m, _)| *m == self.ed.mode)
-                .map_or("", |(_, n)| *n);
-            egui::ComboBox::from_id_salt("mode")
-                .width(110.0)
-                .selected_text(current)
-                .show_ui(ui, |ui| {
-                    for (m, n) in MODES {
-                        ui.selectable_value(&mut self.ed.mode, m, n);
-                    }
-                });
-            ui.add(
-                egui::DragValue::new(&mut self.ed.brush_size)
-                    .range(1..=9)
-                    .prefix("Size "),
-            );
-            ui.add_space(8.0);
-            for i in 0..12usize {
-                ui.label(
-                    RichText::new(format!("F{}:", i + 1))
-                        .size(11.0)
-                        .color(Color32::from_gray(110)),
-                );
-                let (rect, resp) = ui.allocate_exact_size(Vec2::new(16.0, 32.0), Sense::click());
-                let u0 = i as f32 / 12.0;
-                ui.painter().image(
-                    self.fkeys.id(),
-                    rect,
-                    Rect::from_min_max(Pos2::new(u0, 0.0), Pos2::new(u0 + 1.0 / 12.0, 1.0)),
-                    Color32::WHITE,
-                );
-                if resp.clicked() {
-                    self.ed.f_key_pressed(i);
-                }
-                ui.add_space(4.0);
-            }
-            if ui.small_button("◀").clicked() {
-                let n = self.ed.fkey_index.saturating_sub(1);
-                self.ed.change_fkeys(n);
-            }
-            ui.label(
-                RichText::new(self.ed.fkey_index.to_string())
-                    .size(18.0)
-                    .color(Color32::from_gray(150)),
-            );
-            if ui.small_button("▶").clicked() {
-                let n = self.ed.fkey_index + 1;
-                self.ed.change_fkeys(n);
             }
         });
     }
@@ -875,6 +889,14 @@ impl App {
             self.ed.doc.rows as f32 * ch,
         ) * z;
         let mut area = egui::ScrollArea::both().auto_shrink([false, false]);
+        if self.prefs.hide_scrollbars {
+            area = area.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
+        }
+        let bar = if self.prefs.hide_scrollbars {
+            0.0
+        } else {
+            14.0
+        };
         if let Some(offset) = self.pending_scroll.take() {
             area = area.scroll_offset(offset);
         }
@@ -893,6 +915,16 @@ impl App {
                 Stroke::new(1.0, Color32::from_white_alpha(60)),
                 egui::StrokeKind::Outside,
             );
+            if let (Some(tex), true) = (&self.ref_tex, self.ref_visible) {
+                let r =
+                    Rect::from_min_size(rect.min + self.ref_pos, tex.resolution_vec2() * self.zoom);
+                ui.painter().with_clip_rect(rect).image(
+                    tex.id(),
+                    r,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::from_white_alpha(102),
+                );
+            }
             self.ed.view.left = f64::from(rect.min.x);
             self.ed.view.top = f64::from(rect.min.y);
             self.ed.view.font_width = f64::from(cw);
@@ -904,13 +936,34 @@ impl App {
             // there belong to them, not to the drawing tools.
             let clip = ui.clip_rect();
             let drawable = clip
-                .with_max_x(clip.max.x - 14.0)
-                .with_max_y(clip.max.y - 14.0);
+                .with_max_x(clip.max.x - bar)
+                .with_max_y(clip.max.y - bar);
             let pointer_in_view = ui
                 .input(|i| i.pointer.latest_pos())
                 .is_some_and(|p| drawable.contains(p));
-            let over = pointer_in_view && self.dialog_is_none() && !self.picker.open;
-            let outcome = self.input.pointer(ui.ctx(), &mut self.ed, over);
+            let under_window = ui.input(|i| i.pointer.latest_pos()).is_some_and(|p| {
+                ui.ctx()
+                    .layer_id_at(p)
+                    .is_some_and(|l| l.order != egui::Order::Background)
+            });
+            let over = pointer_in_view
+                && !under_window
+                && self.dialog_is_none()
+                && !self.picker.open
+                && !self.color_pop.open;
+            let moving = self.move_ref && self.ref_tex.is_some();
+            if moving && over {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                let d = ui.input(|i| {
+                    if i.pointer.primary_down() {
+                        i.pointer.delta()
+                    } else {
+                        Vec2::ZERO
+                    }
+                });
+                self.ref_pos += d;
+            }
+            let outcome = self.input.pointer(ui.ctx(), &mut self.ed, over && !moving);
             match outcome {
                 Some(PointerOutcome::ActualSize) => self.zoom = 1.0,
                 Some(PointerOutcome::ConfirmFill) => self.dialog = Dialog::ConfirmFill,
@@ -920,7 +973,7 @@ impl App {
                 input::keyboard(ui.ctx(), &mut self.ed);
             }
             self.paint_overlays(ui, rect);
-            if over {
+            if over && !moving {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             }
             if resp.hovered() {
@@ -985,6 +1038,14 @@ impl App {
             match cur.mode {
                 CursorMode::Editing => {
                     let r = self.cell_rect(rect.min, cur.x, cur.y, 1, 1);
+                    if self.prefs.use_flashing_cursor {
+                        let on = (self.start.elapsed().as_millis() / 400).is_multiple_of(2);
+                        if on {
+                            painter.rect_filled(r, 0.0, Color32::from_white_alpha(150));
+                        }
+                        ui.ctx()
+                            .request_repaint_after(std::time::Duration::from_millis(200));
+                    }
                     painter.rect_stroke(
                         r,
                         0.0,
@@ -1070,45 +1131,67 @@ impl App {
         let mut close = false;
         match &mut self.dialog {
             Dialog::None => return,
-            Dialog::Path(kind, path) => {
+            Dialog::File(kind, browser) => {
                 let kind = *kind;
-                let title = match kind {
-                    PathKind::Open => "Open",
-                    PathKind::SaveAs => "Save As",
-                    PathKind::SaveWithoutSauce => "Save Without Sauce Info",
-                    PathKind::ExportPng => "Export As PNG",
-                    PathKind::ExportApng => "Export As Animated PNG",
-                    PathKind::ExportUtf8 => "Export As UTF-8",
-                };
-                let mut go = false;
-                egui::Window::new(title)
+                match browser.show(ctx) {
+                    Some(filebrowser::Outcome::Chosen(p)) => {
+                        let p = p.display().to_string();
+                        action = Some(Box::new(move |a| a.handle_path(kind, &p)));
+                        close = true;
+                    }
+                    Some(filebrowser::Outcome::Cancelled) => close = true,
+                    None => {}
+                }
+            }
+            Dialog::Prefs(dlg) => match dlg.show(ctx) {
+                Some(prefsdialog::Result::Save(p)) => {
+                    action = Some(Box::new(move |a| a.apply_prefs(*p)));
+                    close = true;
+                }
+                Some(prefsdialog::Result::Cancel) => close = true,
+                None => {}
+            },
+            Dialog::CharPick(target, grid) => {
+                let target = *target;
+                egui::Window::new("Choose character")
                     .collapsible(false)
                     .resizable(false)
                     .show(ctx, |ui| {
-                        ui.label("File path");
-                        let r = ui.add(egui::TextEdit::singleline(path).desired_width(360.0));
-                        r.request_focus();
+                        if let Some(code) = grid.show(ui, 2.0) {
+                            action = Some(Box::new(move |a| a.apply_char(target, code)));
+                            close = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                    });
+            }
+            Dialog::SelectAttribute => {
+                if colordialogs::select_attribute(ctx, &mut self.ed, &self.palette) {
+                    close = true;
+                }
+            }
+            Dialog::Unsaved(pending) => {
+                let pending = *pending;
+                egui::Window::new("Unsaved changes")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.label("The document has changes that have not been saved.");
                         ui.horizontal(|ui| {
-                            let label = if kind == PathKind::Open {
-                                "Open"
-                            } else {
-                                "Save"
-                            };
-                            if ui.button(label).clicked()
-                                || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-                            {
-                                go = true;
+                            if ui.button("Save").clicked() {
+                                action = Some(Box::new(move |a| a.save_then(pending)));
+                                close = true;
+                            }
+                            if ui.button("Discard").clicked() {
+                                action = Some(Box::new(move |a| a.proceed(pending)));
+                                close = true;
                             }
                             if ui.button("Cancel").clicked() {
                                 close = true;
                             }
                         });
                     });
-                if go {
-                    let p = path.clone();
-                    action = Some(Box::new(move |a| a.handle_path(kind, &p)));
-                    close = true;
-                }
             }
             Dialog::Sauce {
                 title,
@@ -1248,6 +1331,10 @@ impl App {
                 if go {
                     let (s, n, g, p) = (server.clone(), nick.clone(), group.clone(), pass.clone());
                     action = Some(Box::new(move |a| {
+                        a.prefs.server = s.clone();
+                        a.prefs.nick = n.clone();
+                        a.prefs.group = g.clone();
+                        a.prefs.save();
                         if let Ok(session) = Session::connect(&mut a.ed, &s, &n, &g, &p) {
                             a.session = Some(session);
                         }
@@ -1302,9 +1389,8 @@ impl eframe::App for App {
         }
         self.refresh();
         self.run_shortcuts(&ctx);
-        if self.quit {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
+        self.handle_close(&ctx);
+        self.update_title(&ctx);
         let flat = |c: Color32| {
             egui::Frame::new()
                 .fill(c)
@@ -1357,10 +1443,11 @@ impl eframe::App for App {
                     egui::Panel::top("fkeys")
                         .exact_size(TOOLBAR)
                         .frame(egui::Frame::new())
-                        .show(ui, |ui| self.fkey_bar(ui));
+                        .show(ui, |ui| self.toolbar(ui));
                 }
                 self.canvas_area(ui);
             });
+        self.color_pop.show(&ctx, &mut self.ed);
         if let Some(dir) = self.picker.show(&ctx, &mut self.ed) {
             self.prefs.tdf_dir = dir;
             self.prefs.save();
