@@ -1,0 +1,6 @@
+title=My Title
+author=An Author
+group=A Group
+ice=1
+ninepx=1
+comments=first line\nthis second comment line is deliberately longer than sixty-four characters so that it wraps

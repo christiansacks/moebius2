@@ -96,9 +96,10 @@ impl Sauce {
         self.flags & 0x01 != 0
     }
 
-    /// ANSiFlags letter-spacing bits (1-2): `01` = 8 pixel font, `10` = 9 pixel font.
+    /// ANSiFlags letter-spacing: bit 2 set means the 9 pixel font. (The spec has two bits,
+    /// `01` = 8 px and `10` = 9 px; like the legacy JS reader this only looks at bit 2.)
     pub fn use_9px_font(&self) -> bool {
-        (self.flags >> 1) & 0b11 == 0b10
+        self.flags & 0b100 != 0
     }
 }
 
@@ -137,7 +138,7 @@ pub fn read(data: &[u8]) -> Option<Sauce> {
         if before >= block && &data[before - block..before - block + 5] == COMMENT_ID {
             let lines = &data[before - block + 5..before];
             for line in lines.chunks(COMMENT_LINE) {
-                comments.push(text_field(line));
+                comments.push(text_field(line).trim_start().to_string());
             }
         }
     }

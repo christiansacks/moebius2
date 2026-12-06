@@ -1,0 +1,561 @@
+[0m
+                 [38;5;15mChangelog[38;5;7m
+
+           Ver. 1.6.1 2026-12-05
+
+ [38;5;15mFix: [38;5;7mCopy and paste works again on
+   Electron 45 (clipboard moved to the
+   main process)
+
+ [38;5;15mFix: [38;5;7mPaste and Paste As Selection no
+   longer greyed out in the Edit menu
+
+ [38;5;15mFix: [38;5;7mCopy always leaves the floating
+   block state if the clipboard write
+   fails
+
+ [38;5;15mFeature: [38;5;7mUpdated dependencies including
+   Electron 45
+
+ [38;5;15mFeature: [38;5;7mWindows builds are now 64-bit
+   only. Electron 44 dropped 32-bit
+   Windows, v1.6.0 is the last 32-bit
+   build :(
+
+                   • ○ •
+
+           Ver. 1.6.0 2026-12-04
+
+ [38;5;15mFeature: [38;5;7mColumns box in the file picker
+   to set the canvas width when opening
+   ANSI files
+
+ [38;5;15mFix: [38;5;7mWidth auto-detect for ANSI files
+   saved with CRLF row endings and
+   widths under 80, e.g. 79
+
+ [38;5;15mFix: [38;5;7mCopy and paste between windows on
+   macOS
+
+                   • ○ •
+
+           Ver. 1.5.5 2026-06-06
+
+ [38;5;15mFeature: [38;5;7mShow watermark on the TDF font
+   preview showing filename and number
+   of rows for the font
+
+                   • ○ •
+
+           Ver. 1.5.4 2026-06-05
+
+ [38;5;15mFeature: [38;5;7m.mob server mode for
+   collaboration of ANSImations
+
+ [38;5;15mFix: [38;5;7mgeneral file handling and
+   error parsing.
+
+                   • ○ •
+
+           Ver. 1.5.3 2026-06-04
+
+ [38;5;15mFeature: [38;5;7mANSImation differential
+   encoding with scene breaks and
+    transition effects
+
+                   • ○ •
+
+           Ver. 1.5.2 2026-06-03
+
+ [38;5;15mFix: [38;5;7mFree text mode can select other
+   tools instead of blocking single char
+   hotkeys
+
+ [38;5;15mFix: [38;5;7mSome fonts can be user coloured
+   allow colours to be used for those set
+   by the user
+
+                   • ○ •
+
+           Ver. 1.5.1 2026-06-01
+
+ [38;5;15mFeature: [38;5;7mPlay OG ANSImations
+   that were created in TheDraw
+
+                   • ○ •
+
+           Ver. 1.5.0 2026-06-01
+
+ [38;5;15mFeature: [38;5;7mANSImations!
+
+                   • ○ •
+
+           Ver. 1.4.2 2026-05-31
+
+ [38;5;15mFeature: [38;5;7mTheDraw Fonts - insert TheDraw
+   fonts into your document
+
+ [38;5;15mFix: [38;5;7mWindows extra processes take
+   longer to load (~12 seconds) due
+   to bumped electron dependencies
+
+                   • ○ •
+
+           Ver. 1.4.1 2026-05-30
+
+ [38;5;15mFeature: [38;5;7mDrag-to-reorder layers
+   .icy read support
+
+ [38;5;15mFix: [38;5;7mresize-then-save silent failure
+
+                   • ○ •
+
+           Ver. 1.4.0 2026-05-29
+
+ [38;5;15mFeature: [38;5;7mAdd layers to working document
+   and allow saving to a new file format
+   .mob with all the layers preserved.
+
+                   • ○ •
+
+           Ver. 1.3.2 2026-05-28
+
+ [38;5;15mFeature: [38;5;7mAllow opening of online art
+   packs from 16colo.rs
+
+                   • ○ •
+
+           Ver. 1.3.1 2026-05-28
+
+ [38;5;15mFix: [38;5;7mAllow file open dialog to navigate
+   above C: drive in Windows.
+
+                   • ○ •
+
+           Ver. 1.3.0 2026-05-28
+
+ [38;5;15mFeature: [38;5;7madd Synchronet Ctrl-A (.msg)
+   read/write support.
+
+                   • ○ •
+
+           Ver. 1.2.9 2026-05-15
+
+ [38;5;15mFeature: [38;5;7mAdd image preview to the
+   file load dialog.
+
+                   • ○ •
+
+           Ver. 1.2.8 2026-05-15
+
+ [38;5;15mFix: [38;5;7mUndetected ansi width makes
+   file load with odd outcomes.
+
+                   • ○ •
+
+           Ver. 1.2.7 2026-05-05
+
+ [38;5;15mFix: [38;5;7mbright-to-normal colour
+   bleed in extended ANSI export.
+
+                   • ○ •
+
+           Ver. 1.2.6 2026-04-26
+
+ [38;5;15mFix: [38;5;7mBump to v1.2.6
+   Fix zoom out preview
+
+                   • ○ •
+
+           Ver. 1.2.5 2026-04-26
+
+ [38;5;15mFix: [38;5;7mExtend 256-colour support to
+   colourise mode and Alt+U
+   utf8ans colour bleed and leading newline
+   Make zoom only zoom canvas and not the
+   whole UI
+
+                   • ○ •
+
+           Ver. 1.2.4 2026-04-22
+
+ [38;5;15mFix: [38;5;7mShading, Replace and blink brushes
+   Brush modes now fully support 256/true
+   colour - fixes applied across brush,
+   line, rectangle and ellipse tools.
+
+ [38;5;15mFix: [38;5;7mBlink renderer
+   Extended colours were dropped on the
+   visibie frame, causing grey display.
+
+                   • ○ •
+
+           Ver. 1.2.3 2026-04-20
+
+ [38;5;15mFeature: [38;5;7mAdd highlights to show in
+   256 colour picker which fg and bg is
+   active, fg has an outer highlight,
+   bg an inner one
+
+                   • ○ •
+
+           Ver. 1.2.2 2026-04-20
+
+ [38;5;15mFeature: [38;5;7mAdd 256-colour On/Off and
+   Legacy On/Off to status bar
+
+                   • ○ •
+
+           Ver. 1.2.1 2026-04-20
+
+ [38;5;15mFix: [38;5;7mFix 256-colour index mapping
+   blue/red, cyan/yellow swap
+
+                   • ○ •
+
+           Ver. 1.2.0 2026-04-20
+
+ [38;5;15mFeature: [38;5;7mMake the reference image movable
+   and reset position by double clicking
+   image while move mode is active
+
+                   • ○ •
+
+           Ver. 1.1.7 2026-04-19
+
+ [38;5;15mFix: [38;5;7mIntermittent race condition when
+   closing, causing undefined event in
+   electron
+
+                   • ○ •
+
+           Ver. 1.1.6 2026-04-19
+
+ [38;5;15mFix: [38;5;7mFix 16 colour palette in 256+ mode
+   with IBM VGA values (same palette
+   as ega)
+
+                   • ○ •
+
+           Ver. 1.1.5 2026-04-19
+
+ [38;5;15mFix: [38;5;7mTry to Auto detect width if no
+   SAUCE record exists in the ANSI file
+
+                   • ○ •
+
+           Ver. 1.1.4 2026-04-19
+
+ [38;5;15mFix: [38;5;7mAdd support for extended colours
+   for Export As UTF-8 mode
+
+                   • ○ •
+
+           Ver. 1.1.3 2026-04-19
+
+ [38;5;15mFix: [38;5;7mFix missing CRLF which broke
+   the ANSI when viewed on a BBS
+
+                   • ○ •
+
+           Ver. 1.1.2 2026-04-19
+
+ [38;5;15mFix: [38;5;7mUpdate changelog and version number
+
+                   • ○ •
+
+           Ver. 1.1.1 2026-04-19
+
+ [38;5;15mFix: [38;5;7mServer now supports extended colours
+   too
+
+                   • ○ •
+
+           Ver. 1.1.0 2026-04-18
+
+ [38;5;15mFeature: [38;5;7m256-color and true-color
+   ANSI support. Parse, render and
+   save xterm-256 and 24-bit RGB
+   escape sequences.
+
+ [38;5;15mFeature: [38;5;7m256-color picker popup
+   added to the palette sidebar.
+
+ [38;5;15mFeature: [38;5;7mView > Extended Colors
+   toggle (Ctrl+Shift+E). Live
+   preview art with extended colors
+   on or off before saving.
+
+ [38;5;15mFeature: [38;5;7mAuto-detect extended
+   colors when opening 256 or
+   true-color ANSI files.
+
+ [38;5;15mFix: [38;5;7mAll drawing tools updated
+   to paint with extended colors:
+   brush, line, rectangle, ellipse,
+   fill bucket, shifter & cursor.
+
+ [38;5;15mFix: [38;5;7mEyedropper captures extended
+   colors; toolbar sample preview
+   shows true block colors.
+
+ [38;5;15mOptimisation: [38;5;7mGlyph and background
+   canvas caching for instant
+   extended color rendering.
+
+                   • ○ •
+
+           Ver. 1.0.29 2021-04-11
+
+ [38;5;15mFeature: [38;5;7mConfigurable server/client port
+
+ [38;5;15mFix: [38;5;7mserver startup errors & canvas
+   resize crashes.
+
+                   • ○ •
+
+           Ver. 1.0.28 2020-11-10
+
+ [38;5;15mFix:[38;5;7m SAUCE comments: line count and
+   newline separation.
+
+ [38;5;15mFeature: [38;5;7mDrawing grid.
+
+ [38;5;15mFeature: [38;5;7mShow warning when saving a file
+   with specific control chracters.
+
+                   • ○ •
+
+           Ver. 1.0.26 2020-05-18
+
+ [38;5;15mFix:[38;5;7m Server colour sync.
+
+                   • ○ •
+
+           Ver. 1.0.26 2020-05-14
+
+ [38;5;15mFix:[38;5;7m Escape now dismisses modal windows.
+
+ [38;5;15mFeature:[38;5;7m Remove iCE Colors.
+
+ [38;5;15mFeature:[38;5;7m Rectangle outline and filled
+   ellipse.
+
+[38;5;15m Feature:[38;5;7m Custom freehand brush.
+
+ [38;5;15mFeature:[38;5;7m Brush size.
+
+ [38;5;15mFeature:[38;5;7m Discord Rich Presence.
+
+ [38;5;15mFeature:[38;5;7m Saved servers.
+
+ [38;5;15mFix:[38;5;7m Keyboard shortcuts should work with
+   international keyboards.
+
+ [38;5;15mFix:[38;5;7m Modal windows should only instantiate
+   once.
+
+ [38;5;15mFeature:[38;5;7m 'Save Without Sauce' menu item.
+
+ [38;5;15mFix:[38;5;7m Web preview now resizes the canvas
+   correctly.
+
+ [38;5;15mFeature[38;5;7m: Added 'How to Start a Server'
+   Menu item.
+
+                   • ○ •
+
+           Ver. 1.0.25 2020-05-02
+
+ [38;5;15mFix: [38;5;7mVarious.
+
+                   • ○ •
+
+           Ver. 1.0.24 2019-09-10
+
+ [38;5;15mFeature[38;5;7m: Build target for Window 10 on
+   Arm64.
+
+ [38;5;15mFix[38;5;7m: Force smooth scaling in the preview
+   pane.
+
+ [38;5;15mFix[38;5;7m: Made the blinking cursor less
+   obnoxious.
+
+                   • ○ •
+
+           Ver. 1.0.23 2019-09-02
+
+ [38;5;15mFeature[38;5;7m: Function key shortcuts now
+   switchable through UI and shortcut keys.
+
+ [38;5;15mFeature[38;5;7m: Customisable Function Key
+   shortcuts and ability to reset
+   definition in preferences.
+
+ [38;5;15mFeature[38;5;7m: Keyboard and Menu shortcuts now
+   available in non-keyboard modes.
+
+ [38;5;15mFeature[38;5;7m: Added Help menu shortcut for
+   ANSI art tutorials on 16 Colors.
+
+ [38;5;15mFeature[38;5;7m: Added Help menu shortcut for
+   changing keyboard prefs on MacOS.
+
+ [38;5;15mFeature[38;5;7m: Show File in Folder.
+
+ [38;5;15mFeature[38;5;7m: Holding down thr Tab key whilst
+   drawing a single point in brush mode
+   draws a line from the last drawn point.
+
+ [38;5;15mFix[38;5;7m: Unreachable Menu Items are now
+   reachable.
+
+ [38;5;15mFix[38;5;7m: Re-enabled hardware acceleration for
+   Linux builds.
+
+ [38;5;15mFix[38;5;7m: Selection borders and paste images
+   no longer smooth over images.
+
+                   • ○ •
+
+           Ver. 1.0.22 2019-08-29
+
+ [38;5;15mFeature[38;5;7m: Visual cue between selection and
+   operation mode for selections.
+
+ [38;5;15mFeature[38;5;7m: Scrolling Canvas now works
+   anywhere.
+
+ [38;5;15mFeature[38;5;7m: Insert/Delete Row Insert/
+   Delete Column now work anywhere.
+
+ [38;5;15mFeature[38;5;7m: Erase Columns, Erase to Start of
+   Column, Erase to End of Column.
+
+ [38;5;15mFeature[38;5;7m: Using Ctrl Key and left mouse
+   button now works as right mouse button.
+
+ [38;5;15mFeature[38;5;7m: Undo and Redo now works when
+   resizing the canvas.
+
+ [38;5;15mFeature[38;5;7m: Selection Import and Export.
+
+ [38;5;15mFix[38;5;7m: Only use the blink brush on text
+   positions with text.
+
+ [38;5;15mFix[38;5;7m: Pressing shift with half block
+   ellipse drawing tool now works as
+   expected.
+
+ [38;5;15mFix[38;5;7m: Crosshair now applies to entire
+   viewport.
+
+ [38;5;15mFix[38;5;7m: Fix menus sticking on MacOS when
+   modal windows are visible.
+
+ [38;5;15mFix[38;5;7m: Opening files on MacOS no longer
+   sticks.
+
+ [38;5;15mFix[38;5;7m: Open Reference Image now recognises
+   files with the extension 'jpeg'.
+
+                   • ○ •
+
+           Ver. 1.0.21 2019-08-26
+
+ [38;5;15mFeature[38;5;7m: The vertical block shifter now
+   uses the current foreground colour if
+   it isn't shifting an existing block.
+
+ [38;5;15mFeature[38;5;7m: Middle/wheel mouse button zooms
+   to actual size.
+
+ [38;5;15mFeature[38;5;7m: Alt+A is an alias for Select
+   Attribute.
+
+ [38;5;15mFeature[38;5;7m: Retention time for pasting online
+   now configurable in preferences.
+
+ [38;5;15mFeature[38;5;7m: Revert To Last Save.
+
+ [38;5;15mFeature[38;5;7m: Erase to Start and End of Line.
+
+ [38;5;15mFix[38;5;7m: Fresh documents now respect
+   smallscale guides on by default setting.
+
+ [38;5;15mFix[38;5;7m: Erase is only called once, and not
+   twice.
+
+ [38;5;15mFix[38;5;7m: Stamping a block will not be mirrored
+   if it crosses the midpoint of the
+   canvas.
+
+ [38;5;15mFix[38;5;7m: Pressing M to return to keyboard mode
+   no longer registers when used with a
+   modifier.
+
+ [38;5;15mFix[38;5;7m: The guide border is now visible on a
+   white background.
+
+ [38;5;15mFix[38;5;7m: Select Attribute now visible in Menu.
+
+ [38;5;15mFix[38;5;7m: Selection now works as expected at
+   at canvas boundaries.
+
+ [38;5;15mFix[38;5;7m: Certain menu items with hotkeys now
+   work as expected.
+
+ [38;5;15mFix[38;5;7m: Document dimensions on status bar now
+   update as expected on document load.
+
+ [38;5;15mFix[38;5;7m: Disable Character Palette and
+   Dictation menu-items on MacOS.
+
+ [38;5;15mFix[38;5;7m: Cursor now redraws after undo, redo,
+   fixed-cursor operations.
+
+ [38;5;15mFix[38;5;7m: Uneditable SAUCE record data is now
+   editable again.
+
+ [38;5;15mKnown issues[38;5;7m:
+
+ Recent documents menu item no longer works
+ under MacOS.
+
+                   • ○ •
+
+           Ver. 1.0.20 2019-08-22
+
+ [38;5;15mFeature[38;5;7m: Changelog
+
+ [38;5;15mFeature[38;5;7m: Additional guides for Instagram,
+   Square, and File Id
+
+ [38;5;15mFeature[38;5;7m: Preference for disabling shift
+   and movement to select text
+
+ [38;5;15mFeature[38;5;7m: Delete key acts as 'Erase' whilst
+   selection is active
+
+ [38;5;15mFeature[38;5;7m: Blink brush
+
+[38;5;15m Fix[38;5;7m: Fixed an issue where Save As wasn't
+   saving files correctly (Oops!)
+
+ [38;5;15mFix[38;5;7m: Selection border is now visible
+   whilst zoomed at at maximum level
+
+ [38;5;15mFix[38;5;7m: Start selection for key combination
+   Alt+B is now visible
+
+ [38;5;15mFix[38;5;7m: Cheatsheet now has correct mappings
+   for cycling function key shortcuts
+
+ [38;5;15mFix[38;5;7m: Updated cheatsheet with most recent
+   keyboard additions
+
+
+►SAUCE00Changelog
+MeaTLoTioN          grAvY               202
+61205☺2  ☺☺, .☻     ↕IBM VGA               

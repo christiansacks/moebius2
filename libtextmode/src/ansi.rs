@@ -51,6 +51,18 @@ pub struct Document {
     /// Distinct extended colours used, in order of first use.
     pub custom_colors: Vec<Rgb>,
     pub sauce: Option<Sauce>,
+    pub title: String,
+    pub author: String,
+    pub group: String,
+    /// Comment lines joined with `\n`.
+    pub comments: String,
+    pub ice_colors: bool,
+    pub use_9px_font: bool,
+    /// `Some(false)` forces 16-colour output (the "Extended Colors" toggle); otherwise extended
+    /// colours are written whenever the document contains any.
+    pub extended_colors: Option<bool>,
+    /// Commodore 64 background override (replaces every cell's background when set).
+    pub c64_background: Option<u8>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -617,6 +629,7 @@ pub fn parse(bytes: &[u8], options: &ParseOptions) -> Document {
     } else {
         PaletteKind::Ega
     };
+    let text = |f: fn(&Sauce) -> &String| sauce.as_ref().map(|s| f(s).clone()).unwrap_or_default();
     Document {
         columns,
         rows,
@@ -624,6 +637,17 @@ pub fn parse(bytes: &[u8], options: &ParseOptions) -> Document {
         palette,
         font_name,
         custom_colors: screen.unique_custom_colors(),
+        title: text(|s| &s.title),
+        author: text(|s| &s.author),
+        group: text(|s| &s.group),
+        comments: sauce
+            .as_ref()
+            .map(|s| s.comments.join("\n"))
+            .unwrap_or_default(),
+        ice_colors: sauce.as_ref().is_some_and(|s| s.ice_colors()),
+        use_9px_font: sauce.as_ref().is_some_and(|s| s.use_9px_font()),
+        extended_colors: None,
+        c64_background: None,
         sauce,
     }
 }

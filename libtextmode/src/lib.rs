@@ -8,6 +8,7 @@ mod cp437_table;
 mod palette_tables;
 
 pub mod ansi;
+pub mod ansi_encode;
 pub mod encodings;
 pub mod palette;
 pub mod sauce;

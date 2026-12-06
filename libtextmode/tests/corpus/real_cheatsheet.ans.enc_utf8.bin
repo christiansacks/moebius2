@@ -1,0 +1,49 @@
+[0m
+                               [38;5;15mMoebius Cheatsheet[38;5;7m
+
+         Cmd+Z or Ctrl+Z - Undo           Arrows - Move cursor
+   Shift+Cmd+Z or Ctrl+Y - Redo     Shift+Arrows - Move cursor and select block
+         Cmd+Left - Home                  Insert - Toggle insert mode
+        Cmd+Right - End          CmdorCtrl+Alt+O - Toggle Overwrite mode
+           Cmd+Up - Page Up               Delete - 'Forwards' delete
+         Cmd+Down - Page Down
+   Opt+B or Alt+B - Start Selection          Tab - Move 8 characters forwards
+  Cmd+A or Ctrl+A - Select all         Shift+Tab - Move 8 characters backwards
+           Escape - Deselect
+  Cmd+X or Ctrl+X - Cut                                M - Move block
+  Cmd+C or Ctrl+C - Copy                               C - Copy block
+  Cmd+V or Ctrl+V - Paste                              M - Fill
+   Opt+L or Alt+L - Left Justify Line        E or Delete - Erase
+   Opt+R or Alt+R - Right Justify Line                 S - Stamp block
+   Opt+C or Alt+C - Center Line                        R - Rotate clockwise
+   Opt+E or Alt+E - Erase Line                         X - Flip horizontally
+  Opt or Alt+Home - Erase to Start of Line             Y - Flip vertically
+   Opt or Alt+End - Erase to End of Line               = - Center
+   Opt or Alt+Shift+E - Erase Column                   T - Transparent
+   Opt or Alt+Page Up - Erase to Start of Column       O - Over
+ Opt or Alt+Page Down - Erase to End of Column         U - Underneath
+  Cmd+E or Ctrl+E - iCE colors
+  Cmd+F or Ctrl+F - Use 9px font
+  Cmd or Ctrl+Shift+O - Open reference image   Ctrl+, or . - Cycle func. keys
+   Ctrl+Tab - Toggle reference image                Ctrl+/ - Default func. keys
+    Ctrl+Up - Previous foreground color          Alt+Func. - Func. keys 1-10
+  Ctrl+Down - Next foreground color        Alt+Shift+Func. - Func. keys 11-20
+  Ctrl+Left - Previous background color
+ Ctrl+Right - Next background color
+   Ctrl+0-7 - Change foreground color
+    Alt+0-7 - Change background color
+      Alt+U - Use attribute under cursor
+      Cmd+D or Ctrl+D - Default color
+  Cmd or Ctrl+Shift+X - Switch foreground and background
+
+                       F1 to F10 - Draw graphics character
+              Shift when drawing - Clear character under pointer
+         Opt or Alt+Mouse Button - Set fg or bg under pointer
+                Ctrl+Mouse Wheel - Zoom In/Out
+       Middle/Wheel Mouse Button - Actual Size
+        Escape or Opt+A or Alt+A - Show Attribute Selector
+                         K,B,I,P - Keyboard,Brush,Shifter,Fill Mode
+                     Alt+Down+Up - Insert/Delete row
+                  Alt+Left+Right - Insert/Delete column
+                 Ctrl+Alt+Cursor - Scroll screen
+

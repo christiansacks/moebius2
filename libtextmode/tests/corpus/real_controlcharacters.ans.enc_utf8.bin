@@ -1,0 +1,6 @@
+[0m
+  CP437 examples of control characters which might cause display issues:
+
+      ○ [38;5;8m09[38;5;7m Horizontal Tabulation [38;5;8m(TAB)[38;5;7m     [38;5;8m13[38;5;7m Carriage Return [38;5;8m(CR)[38;5;7m
+      [38;5;0m[48;5;7m○[38;5;7m[49m [38;5;8m10[38;5;7m Linefeed [38;5;8m(LF)[38;5;7m                  ► [38;5;8m26 [38;5;7mSubstitute [38;5;8m(SUB)[38;5;7m
+[38;5;0m.[38;5;7m
