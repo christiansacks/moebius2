@@ -17,6 +17,7 @@ mod layers;
 mod mouse;
 mod ops;
 pub mod tools;
+mod transport;
 mod undo;
 
 pub use collab::{block_from_value, block_to_value, Collab, Note, RemoteCursor, User};
@@ -30,6 +31,7 @@ use libtextmode::palette::Rgb;
 pub use mouse::{Button, Mouse, Pointer, PointerOutcome, View};
 pub use ops::Clip;
 pub use tools::{Colors, Mode, Press, Pt};
+pub use transport::{parse_server, NetEvent, Session, Transport};
 use undo::Chunk;
 pub use undo::CursorUndo;
 

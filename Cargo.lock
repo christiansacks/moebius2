@@ -18,6 +18,7 @@ name = "moebius2-editor"
 version = "0.2.0"
 dependencies = [
  "libtextmode",
+ "moebius2-server",
 ]
 
 [[package]]

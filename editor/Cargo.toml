@@ -11,3 +11,6 @@ path = "src/lib.rs"
 
 [dependencies]
 libtextmode = { path = "../libtextmode" }
+
+[dev-dependencies]
+moebius2-server = { path = "../server" }
