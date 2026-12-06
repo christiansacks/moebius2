@@ -107,6 +107,8 @@ struct App {
     clip_tex: TextureHandle,
     fkeys: TextureHandle,
     icons: Vec<(Tool, TextureHandle)>,
+    /// The split icons shown while neither of their tools is active, keyed by the outline tool.
+    split_icons: Vec<(Tool, TextureHandle)>,
     palette: [Color32; 16],
     hash: u64,
     zoom: f32,
@@ -255,11 +257,19 @@ impl App {
             ),
             (
                 Tool::RectangleOutline,
-                include_bytes!("../assets/icons/rectangle.png").as_slice(),
+                include_bytes!("../assets/icons/rectangle_outline.png").as_slice(),
+            ),
+            (
+                Tool::RectangleFilled,
+                include_bytes!("../assets/icons/rectangle_filled.png").as_slice(),
             ),
             (
                 Tool::EllipseOutline,
-                include_bytes!("../assets/icons/ellipse.png").as_slice(),
+                include_bytes!("../assets/icons/ellipse_outline.png").as_slice(),
+            ),
+            (
+                Tool::EllipseFilled,
+                include_bytes!("../assets/icons/ellipse_filled.png").as_slice(),
             ),
             (
                 Tool::Fill,
@@ -280,6 +290,24 @@ impl App {
             clip_tex: tex("clip"),
             fkeys: tex("fkeys"),
             icons,
+            split_icons: vec![
+                (
+                    Tool::RectangleOutline,
+                    load_icon(
+                        ctx,
+                        "rectangle",
+                        include_bytes!("../assets/icons/rectangle.png"),
+                    ),
+                ),
+                (
+                    Tool::EllipseOutline,
+                    load_icon(
+                        ctx,
+                        "ellipse",
+                        include_bytes!("../assets/icons/ellipse.png"),
+                    ),
+                ),
+            ],
             palette: [Color32::BLACK; 16],
             hash: 0,
             zoom: 1.0,
@@ -560,7 +588,19 @@ impl App {
                 ui.painter()
                     .rect_filled(rect, 0.0, Color32::from_white_alpha(20));
             }
-            if let Some((_, tex)) = self.icons.iter().find(|(t, _)| *t == tool) {
+            // Rectangle and ellipse show the split icon until one of their halves is chosen.
+            let active = self.ed.tool == Some(tool) || (alt.is_some() && self.ed.tool == alt);
+            let texture = if alt.is_some() && !active {
+                self.split_icons.iter().find(|(t, _)| *t == tool)
+            } else {
+                let which = if alt.is_some() && self.ed.tool == alt {
+                    alt.unwrap_or(tool)
+                } else {
+                    tool
+                };
+                self.icons.iter().find(|(t, _)| *t == which)
+            };
+            if let Some((_, tex)) = texture {
                 let icon = Rect::from_center_size(rect.center(), Vec2::splat(24.0));
                 ui.painter().image(
                     tex.id(),
@@ -839,6 +879,9 @@ impl App {
                 input::keyboard(ui.ctx(), &mut self.ed);
             }
             self.paint_overlays(ui, rect);
+            if over {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+            }
             if resp.hovered() {
                 let scroll = ui.input(|i| i.zoom_delta());
                 if scroll != 1.0 {
