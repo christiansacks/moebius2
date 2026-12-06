@@ -743,8 +743,9 @@ impl App {
         let aspect = (self.ed.doc.rows * self.font.height) as f32
             / (self.ed.doc.columns.max(1) * self.font.width) as f32;
         let w = ui.available_width();
+        let panel = if self.show_layers { LAYERS_PANEL } else { 0.0 };
         let h = (w * aspect)
-            .min(ui.available_height() - LAYERS_PANEL - 10.0)
+            .min(ui.available_height() - panel - 10.0)
             .max(40.0);
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click_and_drag());
         ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
@@ -784,6 +785,9 @@ impl App {
             Stroke::new(1.0, Color32::from_white_alpha(160)),
             egui::StrokeKind::Inside,
         );
+        if !self.show_layers {
+            return;
+        }
         // the layers panel is anchored to the bottom of the column
         let gap = ui.available_height() - LAYERS_PANEL;
         if gap > 0.0 {

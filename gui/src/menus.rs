@@ -24,6 +24,9 @@ pub enum Cmd {
     Save,
     SaveAs,
     SaveWithoutSauce,
+    Duplicate,
+    Revert,
+    ShowInFolder,
     ExportPng,
     ExportApng,
     ExportUtf8,
@@ -473,6 +476,21 @@ impl App {
                 Some(p) => self.handle_path(PathKind::SaveAs, &p),
                 None => self.save_dialog(PathKind::SaveAs, "ans"),
             },
+            Duplicate => {
+                let doc = self.ed.doc.clone();
+                self.replace_document(doc, None);
+            }
+            Revert => {
+                if let Some(p) = self.path.clone() {
+                    self.open_path(&p);
+                }
+            }
+            ShowInFolder => {
+                if let Some(d) = self.path.as_deref().and_then(|p| Path::new(p).parent()) {
+                    self.ctx
+                        .open_url(egui::OpenUrl::new_tab(format!("file://{}", d.display())));
+                }
+            }
             SaveAs => self.save_dialog(PathKind::SaveAs, "ans"),
             SaveWithoutSauce => self.save_dialog(PathKind::SaveWithoutSauce, "ans"),
             ExportPng => self.save_dialog(PathKind::ExportPng, "png"),
@@ -746,7 +764,11 @@ impl App {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| {
                 self.item(ui, "New", New);
+                self.item(ui, "Duplicate as New Document", Duplicate);
+                ui.separator();
                 self.item(ui, "Open…", Open);
+                self.item_if(ui, self.path.is_some(), "Revert to Last Save", Revert);
+                self.item_if(ui, self.path.is_some(), "Show File in Folder", ShowInFolder);
                 ui.separator();
                 self.item(ui, "Edit SAUCE Info…", EditSauce);
                 ui.separator();
