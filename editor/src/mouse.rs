@@ -238,6 +238,7 @@ impl Editor {
             Some(Tool::Brush) => self.brush_stroke(p, left, shift, false),
             Some(Tool::Shifter) => self.shifter_down(p, left, shift),
             Some(Tool::Sample) if legal => self.sample_down(p),
+            Some(Tool::Font) => self.font_mouse_down(p, legal),
             _ => {}
         }
         PointerOutcome::Nothing

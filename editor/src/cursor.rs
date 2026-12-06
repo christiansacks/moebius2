@@ -79,6 +79,9 @@ impl Editor {
         }
         self.previous_tool = self.tool;
         self.tool = Some(tool);
+        if tool == Tool::Font {
+            self.font_tool.reset_history();
+        }
         if tool != Tool::Brush {
             self.tab_held_down = false;
         }

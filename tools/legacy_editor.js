@@ -50,7 +50,7 @@ function load(root) {
         async paste_blocks() { return clip_state.paste ? JSON.parse(JSON.stringify(clip_state.paste)) : undefined; },
         async paste(x, y) { const b = await this.paste_blocks(); if (b) docref.place(b, x, y); },
     };
-    const toolbar = {on() {}, show_select() {}, show_brush() {}, show_sample() {}, set_sample() {}, change_custom_brush(num) { if (this.mode != this.modes.CUSTOM_BLOCK) this.mode = this.modes.CUSTOM_BLOCK; this.custom_block_index = this.fkeys[this.fkey_index][num]; }, fkeys: [[]], fkey_index: 0, f_key(n) { return this.fkeys[this.fkey_index][n]; }, brush_size: 1, custom_block_index: 176, mode: 0, modes: {HALF_BLOCK: 0, CUSTOM_BLOCK: 1, SHADING_BLOCK: 2, REPLACE_COLOR: 3, BLINK: 4, COLORIZE: 5}, colorize_fg: true, colorize_bg: true};
+    const toolbar = {on() {}, show_font() {}, show_select() {}, show_brush() {}, show_sample() {}, set_sample() {}, change_custom_brush(num) { if (this.mode != this.modes.CUSTOM_BLOCK) this.mode = this.modes.CUSTOM_BLOCK; this.custom_block_index = this.fkeys[this.fkey_index][num]; }, fkeys: [[]], fkey_index: 0, f_key(n) { return this.fkeys[this.fkey_index][n]; }, brush_size: 1, custom_block_index: 176, mode: 0, modes: {HALF_BLOCK: 0, CUSTOM_BLOCK: 1, SHADING_BLOCK: 2, REPLACE_COLOR: 3, BLINK: 4, COLORIZE: 5}, colorize_fg: true, colorize_bg: true};
     const stubs = {
         electron: ghost(),
         "../senders": {on() {}, send() {}, send_sync() {}, msg_box() { return 0; }},
@@ -85,12 +85,13 @@ function load(root) {
     // Same order as app/controller.js: handler order decides what happens when one tool switches
     // to another in the middle of a pointer event.
     const cursor = require(path.join(T, "cursor.js"));
-    for (const f of ["select", "brush", "shifter", "line", "rectangle_filled", "rectangle_outline", "ellipse_filled", "ellipse_outline", "fill", "sample"]) require(path.join(T, f + ".js"));
+    for (const f of ["select", "brush", "shifter", "line", "rectangle_filled", "rectangle_outline", "ellipse_filled", "ellipse_outline", "fill", "sample", "font"]) require(path.join(T, f + ".js"));
+    const fontmod = require(path.join(T, "font.js"));
     const mouse = require(path.join(app, "document", "input", "mouse.js"));
     Module._load = original;
     // Rendering (fonts, canvases) is irrelevant to the cell edits under test.
     doc.ready = () => {};
-    return {doc, brushes, toolbar, L, tools, mouse, palette, cursor, keyboard, clip_state, ui_state, dom_state, listeners};
+    return {doc, brushes, toolbar, L, tools, mouse, palette, cursor, keyboard, clip_state, ui_state, dom_state, listeners, fontmod};
 }
 
 module.exports = {load};

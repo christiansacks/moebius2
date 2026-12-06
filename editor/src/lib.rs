@@ -9,6 +9,7 @@
 
 pub mod brushes;
 mod cursor;
+mod fonttool;
 mod halfblock;
 mod mouse;
 mod ops;
@@ -16,6 +17,7 @@ pub mod tools;
 mod undo;
 
 pub use cursor::{Cursor, CursorMode, LineCommand, MoveKey, ScrollDir, Selection, Tool};
+pub use fonttool::FontTool;
 use libtextmode::document::{Block, Document, BLANK};
 use libtextmode::edit::flip_code_x;
 use libtextmode::layers::{composite_cell_at, make_layer};
@@ -78,6 +80,7 @@ pub struct Editor {
     /// The last block copied or cut (what the system clipboard holds).
     pub clipboard: Option<Clip>,
     pub mouse: Mouse,
+    pub font_tool: FontTool,
     pub view: View,
     pub(crate) previous_tool: Option<Tool>,
     pub(crate) shape_clear: bool,
@@ -112,6 +115,7 @@ impl Editor {
             fkeys: [0; 12],
             clipboard: None,
             mouse: Mouse::default(),
+            font_tool: FontTool::default(),
             view: View::default(),
             previous_tool: None,
             shape_clear: false,
