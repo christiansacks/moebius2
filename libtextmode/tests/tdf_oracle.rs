@@ -25,6 +25,7 @@ fn cell_text(b: &Option<Block>) -> String {
     s
 }
 
+#[allow(clippy::type_complexity)]
 fn dump(bytes: &[u8]) -> String {
     let fonts = parse_tdf_file(bytes);
     if fonts.is_empty() {
