@@ -129,3 +129,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build -p moebius2-wasm --release --target wasm32-unknown-unknown
       - run: node tools/wasm_smoke.js target/wasm32-unknown-unknown/release/moebius2_wasm.wasm
+      - name: Assemble the browser demo
+        run: |
+          mkdir demo
+          cp web/index.html target/wasm32-unknown-unknown/release/moebius2_wasm.wasm demo/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-demo
+          path: demo

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moebius² in WebAssembly</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; background: #111; color: #ddd; margin: 0; padding: 2rem; }
+  h1 { font-size: 1.3rem; margin: 0 0 .25rem; }
+  #drop { border: 2px dashed #555; border-radius: 8px; padding: 2rem; text-align: center; margin: 1rem 0; }
+  #drop.over { border-color: #6cf; background: #1a2530; }
+  button, label.btn { background: #2a3b4d; color: #fff; border: 0; border-radius: 4px; padding: .4rem .8rem; cursor: pointer; margin: .2rem; font: inherit; }
+  button:disabled { opacity: .4; cursor: default; }
+  pre { background: #1b1b1b; padding: .75rem; border-radius: 6px; overflow: auto; }
+  #preview { max-width: 100%; image-rendering: pixelated; background: #000; }
+  #err { color: #f88; }
+  small { color: #888; }
+</style>
+</head>
+<body>
+<h1>Moebius² in WebAssembly</h1>
+<small>The same Rust core as the command-line tool, running locally in your browser. Files never leave this page.</small>
+<div id="drop">
+  Drop an .ans / .bin / .xb / .msg / .mob / .icy file here, or
+  <label class="btn">choose one<input id="file" type="file" hidden></label>
+</div>
+<p id="err"></p>
+<pre id="info" hidden></pre>
+<div id="actions" hidden>
+  Save as:
+  <button data-ext="ans">.ans</button><button data-ext="bin">.bin</button><button data-ext="xb">.xb</button>
+  <button data-ext="msg">.msg</button><button data-ext="mob">.mob</button><button data-ext="png">.png</button><button data-ext="apng">.apng</button>
+</div>
+<p><img id="preview" alt="" hidden></p>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let wasm = null, current = null; // current = {bytes, ext, name}
+
+async function load() {
+  const res = await fetch("moebius2_wasm.wasm");
+  const {instance} = await WebAssembly.instantiate(await res.arrayBuffer(), {});
+  wasm = instance.exports;
+}
+const ready = load().catch((e) => { $("err").textContent = "Could not load moebius2_wasm.wasm: " + e.message; });
+
+const mem = () => new Uint8Array(wasm.memory.buffer);
+function put(bytes) {
+  const ptr = wasm.m2_alloc(bytes.length);
+  mem().set(bytes, ptr);
+  return [ptr, bytes.length];
+}
+function text(s) { return put(new TextEncoder().encode(s)); }
+function today() { return new Date().toISOString().slice(0, 10).replaceAll("-", ""); }
+
+// Runs `call(...)` with the input and extension buffers allocated, then frees them.
+function run(ext, call) {
+  const input = put(current.bytes), e = text(ext);
+  try {
+    const status = call(input, e);
+    if (status !== 0) {
+      const msg = new TextDecoder().decode(mem().slice(wasm.m2_error_ptr(), wasm.m2_error_ptr() + wasm.m2_error_len()));
+      throw new Error(msg || "conversion failed");
+    }
+    return mem().slice(wasm.m2_result_ptr(), wasm.m2_result_ptr() + wasm.m2_result_len());
+  } finally {
+    wasm.m2_free(input[0], input[1]);
+    wasm.m2_free(e[0], e[1]);
+  }
+}
+function convert(outExt) {
+  const o = text(outExt), d = text(today());
+  try {
+    return run(current.ext, (input, e) => wasm.m2_convert(...input, ...e, ...o, ...d, 0));
+  } finally {
+    wasm.m2_free(o[0], o[1]);
+    wasm.m2_free(d[0], d[1]);
+  }
+}
+function info() {
+  return JSON.parse(new TextDecoder().decode(run(current.ext, (input, e) => wasm.m2_info(...input, ...e, 0))));
+}
+
+let previewUrl = null;
+async function open(file) {
+  await ready;
+  $("err").textContent = "";
+  try {
+    current = {bytes: new Uint8Array(await file.arrayBuffer()), ext: (file.name.split(".").pop() || "ans").toLowerCase(), name: file.name.replace(/\.[^.]*$/, "")};
+    $("info").textContent = JSON.stringify(info(), null, 2);
+    const png = convert("png");
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(new Blob([png], {type: "image/png"}));
+    $("preview").src = previewUrl;
+    for (const id of ["info", "actions", "preview"]) $(id).hidden = false;
+  } catch (e) {
+    $("err").textContent = e.message;
+    for (const id of ["info", "actions", "preview"]) $(id).hidden = true;
+  }
+}
+$("file").onchange = (e) => e.target.files[0] && open(e.target.files[0]);
+const drop = $("drop");
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); e.dataTransfer.files[0] && open(e.dataTransfer.files[0]); };
+$("actions").onclick = (e) => {
+  const ext = e.target.dataset && e.target.dataset.ext;
+  if (!ext || !current) return;
+  try {
+    const bytes = convert(ext);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytes]));
+    a.download = `${current.name}.${ext}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (err) { $("err").textContent = err.message; }
+};
+</script>
+</body>
+</html>

@@ -25,6 +25,7 @@ converter, a server and a WebAssembly build.
 | `ansimation` | ESC[2J-separated frame detection and the stream writer with all reveal effects (instant, wipes, diagonal, starburst, scramble, checkerboard, inchworm, diff frames); 10 detection cases and 31 byte-exact streams match the JS |
 | `png` APNG | `.apng` export: blink-off and blink-on frames, 300 ms each, looping (as the app's export); validated structurally and with ffprobe |
 | `moebius2-wasm` | WebAssembly build with a dependency-free C ABI (`m2_alloc`, `m2_convert`, `m2_info`, `m2_result_*`, `m2_error_*`; extensions as text, SAUCE date passed in because wasm has no clock). A CI job builds the real `.wasm` and runs it under node (`tools/wasm_smoke.js`) |
+| `web/` | Single-page browser demo (drop a file, see info and a rendered preview, save as any output format). CI uploads it with the wasm as the `browser-demo` artifact; serve that folder with any static server, e.g. `python3 -m http.server` |
 | `.icy` writing | not planned: the legacy app has no writer either |
 
 ## Target platforms
