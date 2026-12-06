@@ -196,6 +196,7 @@ struct App {
     scroll: Vec2,
     view_size: Vec2,
     pending_scroll: Option<Vec2>,
+    last_minimap_scroll: Vec2,
 }
 
 /// The colour to show for the current fg or bg: a 256 / true colour when one is set.
@@ -476,6 +477,7 @@ impl App {
             scroll: Vec2::ZERO,
             view_size: Vec2::ZERO,
             pending_scroll: None,
+            last_minimap_scroll: Vec2::ZERO,
         }
     }
 
@@ -784,49 +786,60 @@ impl App {
     fn right_panel(&mut self, ui: &mut egui::Ui) {
         let aspect = (self.ed.doc.rows * self.font.height) as f32
             / (self.ed.doc.columns.max(1) * self.font.width) as f32;
-        let w = ui.available_width();
         let panel = if self.show_layers { LAYERS_PANEL } else { 0.0 };
-        let h = (w * aspect)
-            .min(ui.available_height() - panel - 10.0)
-            .max(40.0);
-        let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click_and_drag());
-        ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
-        let shown = Rect::from_min_size(rect.min, Vec2::new((h / aspect).min(w), h));
-        ui.painter().image(
-            self.canvas.id(),
-            shown,
-            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            Color32::WHITE,
-        );
-        let img = Vec2::new(
-            self.ed.doc.columns as f32 * self.font.width as f32 * self.zoom,
-            self.ed.doc.rows as f32 * self.font.height as f32 * self.zoom,
-        );
-        let to_mini = Vec2::new(
-            shown.width() / img.x.max(1.0),
-            shown.height() / img.y.max(1.0),
-        );
-        if let Some(p) = resp
-            .interact_pointer_pos()
-            .filter(|_| resp.is_pointer_button_down_on() || resp.clicked())
-        {
-            let centre = (p - shown.min) / to_mini;
-            let max = (img - self.view_size).max(Vec2::ZERO);
-            let offset = (centre - self.view_size / 2.0).clamp(Vec2::ZERO, max);
-            self.pending_scroll = Some(offset);
-            self.scroll = offset;
-            ui.ctx().request_repaint();
-        }
-        let vp = Rect::from_min_size(
-            shown.min + self.scroll * to_mini,
-            (self.view_size * to_mini).min(shown.size()),
-        );
-        ui.painter().rect_stroke(
-            vp,
-            0.0,
-            Stroke::new(1.0, Color32::from_white_alpha(160)),
-            egui::StrokeKind::Inside,
-        );
+        let max_h = (ui.available_height() - panel - 10.0).max(40.0);
+        // The image always fills the panel's width; tall documents scroll inside the panel.
+        egui::ScrollArea::vertical()
+            .id_salt("minimap")
+            .max_height(max_h)
+            .scroll_source(
+                egui::scroll_area::ScrollSource::MOUSE_WHEEL
+                    | egui::scroll_area::ScrollSource::SCROLL_BAR,
+            )
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                let w = ui.available_width();
+                let shown_size = Vec2::new(w, (w * aspect).max(1.0));
+                let (shown, resp) = ui.allocate_exact_size(shown_size, Sense::click_and_drag());
+                ui.painter().image(
+                    self.canvas.id(),
+                    shown,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+                let img = Vec2::new(
+                    self.ed.doc.columns as f32 * self.font.width as f32 * self.zoom,
+                    self.ed.doc.rows as f32 * self.font.height as f32 * self.zoom,
+                );
+                let to_mini = Vec2::new(
+                    shown.width() / img.x.max(1.0),
+                    shown.height() / img.y.max(1.0),
+                );
+                let dragging = resp.is_pointer_button_down_on() || resp.clicked();
+                if let Some(p) = resp.interact_pointer_pos().filter(|_| dragging) {
+                    let centre = (p - shown.min) / to_mini;
+                    let max = (img - self.view_size).max(Vec2::ZERO);
+                    let offset = (centre - self.view_size / 2.0).clamp(Vec2::ZERO, max);
+                    self.pending_scroll = Some(offset);
+                    self.scroll = offset;
+                    ui.ctx().request_repaint();
+                }
+                let vp = Rect::from_min_size(
+                    shown.min + self.scroll * to_mini,
+                    (self.view_size * to_mini).min(shown.size()),
+                );
+                ui.painter().rect_stroke(
+                    vp,
+                    0.0,
+                    Stroke::new(1.0, Color32::from_white_alpha(160)),
+                    egui::StrokeKind::Inside,
+                );
+                // keep the viewport frame in sight when the main view scrolls
+                if !dragging && self.scroll != self.last_minimap_scroll {
+                    ui.scroll_to_rect(vp, None);
+                }
+                self.last_minimap_scroll = self.scroll;
+            });
         if !self.show_layers {
             return;
         }
