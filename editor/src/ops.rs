@@ -1,0 +1,344 @@
+//! Document-level operations behind the selection and cursor tools: erase, fill, place, line
+//! justification, row/column insertion and canvas scrolling.
+
+use crate::undo::Chunk;
+use crate::{Editor, Ext};
+use libtextmode::document::Block;
+use libtextmode::edit as e;
+
+/// A rectangle of cells being copied, moved or pasted. `None` cells are transparent (they come from
+/// a layer) and leave whatever is underneath alone when placed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Clip {
+    pub columns: usize,
+    pub rows: usize,
+    pub data: Vec<Option<Block>>,
+    /// Space characters on a black background do not overwrite when placed.
+    pub transparent: bool,
+    /// The clip is drawn under the existing artwork instead of over it.
+    pub underneath: bool,
+    /// Cut-and-move: the original area was erased and is restored if the move is cancelled.
+    pub is_move: bool,
+}
+
+impl Clip {
+    pub fn from_blocks(b: &libtextmode::document::Blocks) -> Clip {
+        Clip {
+            columns: b.columns,
+            rows: b.rows,
+            data: b.data.iter().map(|c| Some(*c)).collect(),
+            transparent: false,
+            underneath: false,
+            is_move: false,
+        }
+    }
+}
+
+impl Editor {
+    /// Copy a rectangle of the active layer (or the canvas when there is one layer).
+    pub fn get_clip(&self, sx: i64, sy: i64, dx: i64, dy: i64) -> Clip {
+        let dx = dx.min(self.doc.columns as i64 - 1);
+        let dy = dy.min(self.doc.rows as i64 - 1);
+        let columns = (dx - sx + 1).max(0) as usize;
+        let rows = (dy - sy + 1).max(0) as usize;
+        let mut data = Vec::with_capacity(columns * rows);
+        for y in sy..=dy {
+            for x in sx..=dx {
+                let i = y as usize * self.doc.columns + x as usize;
+                data.push(if self.doc.layers.len() > 1 {
+                    self.doc.layers[self.active_layer].data[i]
+                } else {
+                    self.doc.data.get(i).copied()
+                });
+            }
+        }
+        Clip {
+            columns,
+            rows,
+            data,
+            transparent: false,
+            underneath: false,
+            is_move: false,
+        }
+    }
+
+    pub fn place(&mut self, clip: &Clip, dx: i64, dy: i64, single_undo: bool) {
+        let mid = self.doc.columns as i64 / 2;
+        let dont_mirror = dx < mid && dx + clip.columns as i64 > mid;
+        if !single_undo {
+            self.start_undo();
+        }
+        let (mut y, cols, rows) = (0i64, self.doc.columns as i64, self.doc.rows as i64);
+        while y + dy < rows && y < clip.rows as i64 {
+            let mut x = 0i64;
+            while x + dx < cols && x < clip.columns as i64 {
+                if let Some(b) = clip.data[y as usize * clip.columns + x as usize] {
+                    if !clip.transparent || b.code != 32 || b.bg != 0 {
+                        self.change_data(
+                            dx + x,
+                            dy + y,
+                            b.code,
+                            b.fg,
+                            b.bg,
+                            None,
+                            !dont_mirror,
+                            Ext::of(&b),
+                        );
+                    }
+                }
+                x += 1;
+            }
+            y += 1;
+        }
+    }
+
+    pub fn fill_with_code(&mut self, sx: i64, sy: i64, dx: i64, dy: i64, code: u8, fg: u8, bg: u8) {
+        self.start_undo();
+        for y in sy..=dy {
+            for x in sx..=dx {
+                self.change_data(x, y, code, fg, bg, None, true, Ext::NONE);
+            }
+        }
+    }
+
+    /// Erase a rectangle: spaces on a single-layer canvas, transparency on a layered one.
+    pub fn erase(&mut self, sx: i64, sy: i64, dx: i64, dy: i64) {
+        if self.doc.layers.len() > 1 {
+            self.start_undo();
+            for y in sy..=dy {
+                for x in sx..=dx {
+                    let i = self.doc.columns * y as usize + x as usize;
+                    let Some(prev) = self.doc.layers[self.active_layer].data[i] else {
+                        continue;
+                    };
+                    self.record(x as usize, y as usize, prev, false, None);
+                    self.doc.layers[self.active_layer].data[i] = None;
+                    let c = libtextmode::layers::composite_cell_at(
+                        &self.doc.layers,
+                        i,
+                        self.doc.extended_colors.unwrap_or(false),
+                    );
+                    self.doc.data[i] = c;
+                }
+            }
+        } else {
+            self.fill_with_code(sx, sy, dx, dy, 32, 7, 0);
+        }
+    }
+
+    /// Fill a rectangle with a solid colour (colour 0 erases).
+    pub fn fill_rect(&mut self, sx: i64, sy: i64, dx: i64, dy: i64, col: u8) {
+        if col == 0 {
+            self.erase(sx, sy, dx, dy);
+        } else {
+            self.fill_with_code(sx, sy, dx, dy, 219, col, 0);
+        }
+    }
+
+    fn blank_line_edge(&self, y: usize, from_right: bool) -> usize {
+        let columns = self.doc.columns;
+        for x in 0..columns {
+            let cx = if from_right { columns - 1 - x } else { x };
+            let hb = self.get_half_block(cx as i64, y as i64 * 2);
+            // (the legacy test checks the lower colour twice; the upper one is never consulted)
+            if !hb.is_blocky || hb.lower.color != 0 {
+                return x;
+            }
+        }
+        0
+    }
+
+    pub fn left_justify_line(&mut self, y: usize) {
+        let count = self.blank_line_edge(y, false);
+        if count == 0 {
+            return;
+        }
+        self.start_undo();
+        let columns = self.doc.columns;
+        for x in 0..columns - count {
+            let b = self.doc.data[y * columns + x + count];
+            self.change_data(
+                x as i64,
+                y as i64,
+                b.code,
+                b.fg,
+                b.bg,
+                None,
+                true,
+                Ext::of(&b),
+            );
+        }
+        for x in columns - count..columns {
+            self.change_data(x as i64, y as i64, 32, 7, 0, None, true, Ext::NONE);
+        }
+    }
+
+    pub fn right_justify_line(&mut self, y: usize) {
+        let count = self.blank_line_edge(y, true);
+        if count == 0 {
+            return;
+        }
+        self.start_undo();
+        let columns = self.doc.columns;
+        for x in (count..columns).rev() {
+            let b = self.doc.data[y * columns + x - count];
+            // Background and its extended colour are dropped, as in the legacy editor.
+            self.change_data(
+                x as i64,
+                y as i64,
+                b.code,
+                b.fg,
+                0,
+                None,
+                true,
+                Ext {
+                    fg_rgb: b.fg_rgb,
+                    fg_idx: b.fg_idx,
+                    ..Ext::NONE
+                },
+            );
+        }
+        for x in (0..count).rev() {
+            self.change_data(x as i64, y as i64, 32, 7, 0, None, true, Ext::NONE);
+        }
+    }
+
+    pub fn center_line(&mut self, y: usize) {
+        let left = self.blank_line_edge(y, false);
+        let right = self.blank_line_edge(y, true);
+        if left == 0 && right == 0 {
+            return;
+        }
+        self.start_undo();
+        let columns = self.doc.columns;
+        let blocks: Vec<Block> = (0..columns.saturating_sub(right + left))
+            .map(|i| self.doc.data[y * columns + left + i])
+            .collect();
+        let new_left = (left + right) / 2;
+        for x in 0..new_left {
+            self.change_data(x as i64, y as i64, 32, 7, 0, None, true, Ext::NONE);
+        }
+        for (x, b) in blocks.iter().enumerate() {
+            self.change_data(
+                (new_left + x) as i64,
+                y as i64,
+                b.code,
+                b.fg,
+                b.bg,
+                None,
+                true,
+                Ext::of(b),
+            );
+        }
+        for x in 0..columns.saturating_sub(new_left + blocks.len()) {
+            self.change_data(
+                (new_left + blocks.len() + x) as i64,
+                y as i64,
+                32,
+                7,
+                0,
+                None,
+                true,
+                Ext::NONE,
+            );
+        }
+    }
+
+    pub fn erase_line(&mut self, y: i64) {
+        self.erase_cells((0..self.doc.columns as i64).map(|x| (x, y)).collect());
+    }
+
+    pub fn erase_to_start_of_line(&mut self, x: i64, y: i64) {
+        self.erase_cells((0..=x).map(|dx| (dx, y)).collect());
+    }
+
+    pub fn erase_to_end_of_line(&mut self, x: i64, y: i64) {
+        self.erase_cells((x..self.doc.columns as i64).map(|dx| (dx, y)).collect());
+    }
+
+    pub fn erase_column(&mut self, x: i64) {
+        self.erase_cells((0..self.doc.rows as i64).map(|y| (x, y)).collect());
+    }
+
+    pub fn erase_to_start_of_column(&mut self, x: i64, y: i64) {
+        self.erase_cells((0..=y).map(|dy| (x, dy)).collect());
+    }
+
+    pub fn erase_to_end_of_column(&mut self, x: i64, y: i64) {
+        self.erase_cells((y..self.doc.rows as i64).map(|dy| (x, dy)).collect());
+    }
+
+    fn erase_cells(&mut self, cells: Vec<(i64, i64)>) {
+        self.start_undo();
+        for (x, y) in cells {
+            self.change_data(x, y, 32, 7, 0, None, true, Ext::NONE);
+        }
+    }
+
+    // ---- structural edits (not available while collaborating) ----
+
+    fn push_chunk(&mut self, chunk: Chunk) {
+        self.redo.clear();
+        self.undo.push(chunk);
+    }
+
+    pub fn insert_row(&mut self, y: usize) {
+        if self.collaborating {
+            return;
+        }
+        let blocks = e::insert_row(&mut self.doc, y, None);
+        self.push_chunk(Chunk::InsertRow { y, blocks });
+    }
+
+    pub fn delete_row(&mut self, y: usize) {
+        if self.collaborating {
+            return;
+        }
+        let blocks = e::delete_row(&mut self.doc, y, None);
+        self.push_chunk(Chunk::DeleteRow { y, blocks });
+    }
+
+    pub fn insert_column(&mut self, x: usize) {
+        if self.collaborating {
+            return;
+        }
+        let blocks = e::insert_column(&mut self.doc, x, None);
+        self.push_chunk(Chunk::InsertColumn { x, blocks });
+    }
+
+    pub fn delete_column(&mut self, x: usize) {
+        if self.collaborating {
+            return;
+        }
+        let blocks = e::delete_column(&mut self.doc, x, None);
+        self.push_chunk(Chunk::DeleteColumn { x, blocks });
+    }
+
+    pub fn scroll_canvas_up(&mut self) {
+        if !self.collaborating {
+            e::scroll_canvas_up(&mut self.doc);
+            self.push_chunk(Chunk::ScrollUp);
+        }
+    }
+
+    pub fn scroll_canvas_down(&mut self) {
+        if !self.collaborating {
+            e::scroll_canvas_down(&mut self.doc);
+            self.push_chunk(Chunk::ScrollDown);
+        }
+    }
+
+    pub fn scroll_canvas_left(&mut self) {
+        if !self.collaborating {
+            e::scroll_canvas_left(&mut self.doc);
+            self.push_chunk(Chunk::ScrollLeft);
+        }
+    }
+
+    pub fn scroll_canvas_right(&mut self) {
+        if !self.collaborating {
+            e::scroll_canvas_right(&mut self.doc);
+            self.push_chunk(Chunk::ScrollRight);
+        }
+    }
+}

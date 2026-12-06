@@ -24,7 +24,7 @@ async function scenario(seed) {
     const columns = 6 + ri(10), rows = 3 + ri(6);
     const ext = r() < 0.4;
     const data = Array.from({length: columns * rows}, () => {
-        const b = {code: CODES[ri(CODES.length)], fg: ri(16), bg: ri(16)};
+        const b = r() < 0.45 ? {code: 32, fg: 7, bg: 0} : {code: CODES[ri(CODES.length)], fg: ri(16), bg: ri(16)};
         if (ext && r() < 0.3) b.fg_rgb = {r: ri(256), g: ri(256), b: ri(256)};
         if (ext && r() < 0.2) { b.bg_idx = 16 + ri(240); }
         return b;
@@ -41,9 +41,9 @@ async function scenario(seed) {
     const ops = [], grids = [];
     const initial = grid();
     const n = 8 + ri(18);
-    let layered = false;
+    let layered = false, structural = false;
     for (let i = 0; i < n; i++) {
-        const k = ri(27);
+        const k = ops.length && ops[ops.length - 1][0] === "structural" && r() < 0.6 ? (r() < 0.6 ? 1 : 2) : ri(36);
         let op;
         if (k === 0) op = ["start_undo"];
         else if (k === 1) op = ["undo"];
@@ -54,13 +54,28 @@ async function scenario(seed) {
         else if (k === 17) { const c = color(), d = color(); op = ["palette", c.col, d.col, c.rgb, d.rgb, c.idx, d.idx]; }
         else if (k === 18) op = ["mode", ri(6)];
         else if (k === 19) op = ["colorize_sides", r() < 0.7, r() < 0.7];
-        else if (k >= 20) {
+        else if (k >= 27 && k <= 29) {
+            const a = ri(columns), b = ri(columns), c = ri(rows), d = ri(rows);
+            const [sx, dx] = [Math.min(a, b), Math.max(a, b)], [sy, dy] = [Math.min(c, d), Math.max(c, d)];
+            const m = ri(3);
+            if (m === 0) op = ["erase", sx, sy, dx, dy];
+            else if (m === 1) op = ["fill_rect", sx, sy, dx, dy, ri(16)];
+            else op = ["place_copy", sx, sy, dx, dy, ri(columns + 2) - 1, ri(rows + 2) - 1, r() < 0.4, r() < 0.3];
+        }
+        else if (k === 30 || k === 31) {
+            const kind = ["left", "right", "center"][ri(3)];
+            op = ["justify", kind, ri(rows)];
+        }
+        else if (k === 32) op = ["erase_part", ["line", "to_start_of_line", "to_end_of_line", "column", "to_start_of_column", "to_end_of_column"][ri(6)], ri(columns), ri(rows)];
+        else if (k >= 33 && !layered) op = ["structural", ["insert_row", "delete_row", "insert_column", "delete_column", "scroll_up", "scroll_down", "scroll_left", "scroll_right"][ri(8)], ri(8) < 4 ? ri(rows) : ri(columns)];
+        else if (k >= 20 && k < 27) {
             const tool = SHAPES[ri(SHAPES.length)];
             const p = () => { const x = ri(columns + 2) - 1, y = ri(rows + 2) - 1; return [x, y, y * 2 + ri(2)]; };
             const inside = () => { const x = ri(columns), y = ri(rows); return [x, y, y * 2 + ri(2)]; };
             op = ["shape", tool, ...(tool === "fill" ? inside() : p()), ...(tool === "fill" ? [0, 0, 0] : p()), r() < 0.6, r() < 0.2];
         }
-        else if (k === 6 && !layered && r() < 0.5) { op = ["add_layer"]; layered = true; }
+        else if (k >= 33) op = ["start_undo"];
+        else if (k === 6 && !layered && !structural && r() < 0.5) { op = ["add_layer"]; layered = true; }
         else {
             const [sx, sy] = pt(), [dx, dy] = pt(), c = color(), skip = r() < 0.3;
             const hy = (v) => v * 2 + ri(2);
@@ -74,8 +89,10 @@ async function scenario(seed) {
             else if (m === 7) op = ["colorize_line", sx, sy, dx, dy, r() < 0.7 ? c.col : null, r() < 0.5 ? ri(16) : null, skip, c.rgb, null, c.idx, null];
             else op = ["change_data", sx, sy, CODES[ri(CODES.length)], c.col, ri(16), c.rgb, c.idx];
         }
-        const drawing = !["start_undo", "undo", "redo", "brush_size", "custom_index", "mirror", "add_layer", "palette", "mode", "colorize_sides", "shape"].includes(op[0]);
-        if (drawing && doc.undo_history.undo_buffer.length === 0) { ops.push(["start_undo"]); doc.start_undo(); grids.push(grid()); }
+        const own_chunk = ["start_undo", "undo", "redo", "brush_size", "custom_index", "mirror", "add_layer", "palette", "mode", "colorize_sides", "shape", "erase", "fill_rect", "justify", "erase_part", "structural"].includes(op[0]) || (op[0] === "place_copy" && !op[8]);
+        const buf = doc.undo_history.undo_buffer;
+        if (!own_chunk && (buf.length === 0 || buf[buf.length - 1].type !== 0)) { ops.push(["start_undo"]); doc.start_undo(); grids.push(grid()); }
+        if (op[0] === "structural") structural = true;
         ops.push(op);
         const [name, ...a] = op;
         const u = (v) => v === null ? undefined : v;
@@ -91,6 +108,12 @@ async function scenario(seed) {
                 if (a[0] !== "fill") mouse.emit("up", a[4], a[5], a[6], button);
                 break;
             }
+            case "erase": doc.erase(a[0], a[1], a[2], a[3]); break;
+            case "fill_rect": doc.fill(a[0], a[1], a[2], a[3], a[4]); break;
+            case "place_copy": { const blocks = {...doc.get_blocks(a[0], a[1], a[2], a[3]), transparent: a[6]}; doc.place(blocks, a[4], a[5], a[7]); break; }
+            case "justify": doc[`${a[0]}_justify_line`] ? doc[`${a[0]}_justify_line`](a[1]) : doc.center_line(a[1]); break;
+            case "erase_part": { const [kind, x, y] = a; ({line: () => doc.erase_line(y), to_start_of_line: () => doc.erase_to_start_of_line(x, y), to_end_of_line: () => doc.erase_to_end_of_line(x, y), column: () => doc.erase_column(x), to_start_of_column: () => doc.erase_to_start_of_column(x, y), to_end_of_column: () => doc.erase_to_end_of_column(x, y)})[kind](); break; }
+            case "structural": { const [kind, n] = a; const m = {insert_row: () => doc.insert_row(n % rows), delete_row: () => doc.delete_row(n % rows), insert_column: () => doc.insert_column(n % columns), delete_column: () => doc.delete_column(n % columns), scroll_up: () => doc.scroll_canvas_up(), scroll_down: () => doc.scroll_canvas_down(), scroll_left: () => doc.scroll_canvas_left(), scroll_right: () => doc.scroll_canvas_right()}; m[kind](); break; }
             case "start_undo": doc.start_undo(); break;
             case "undo": doc.undo(); break;
             case "redo": doc.redo(); break;

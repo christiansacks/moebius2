@@ -231,6 +231,43 @@ fn apply(ed: &mut Editor, op: &[Value]) {
                 other => panic!("unknown tool {other}"),
             }
         }
+        "erase" => ed.erase(n(0), n(1), n(2), n(3)),
+        "fill_rect" => ed.fill_rect(n(0), n(1), n(2), n(3), c8(4)),
+        "place_copy" => {
+            let mut clip = ed.get_clip(n(0), n(1), n(2), n(3));
+            clip.transparent = b(6);
+            ed.place(&clip, n(4), n(5), b(7));
+        }
+        "justify" => match a[0].as_str().unwrap() {
+            "left" => ed.left_justify_line(n(1) as usize),
+            "right" => ed.right_justify_line(n(1) as usize),
+            _ => ed.center_line(n(1) as usize),
+        },
+        "erase_part" => {
+            let (x, y) = (n(1), n(2));
+            match a[0].as_str().unwrap() {
+                "line" => ed.erase_line(y),
+                "to_start_of_line" => ed.erase_to_start_of_line(x, y),
+                "to_end_of_line" => ed.erase_to_end_of_line(x, y),
+                "column" => ed.erase_column(x),
+                "to_start_of_column" => ed.erase_to_start_of_column(x, y),
+                _ => ed.erase_to_end_of_column(x, y),
+            }
+        }
+        "structural" => {
+            let (cols, rows) = (ed.doc.columns, ed.doc.rows);
+            let k = n(1) as usize;
+            match a[0].as_str().unwrap() {
+                "insert_row" => ed.insert_row(k % rows),
+                "delete_row" => ed.delete_row(k % rows),
+                "insert_column" => ed.insert_column(k % cols),
+                "delete_column" => ed.delete_column(k % cols),
+                "scroll_up" => ed.scroll_canvas_up(),
+                "scroll_down" => ed.scroll_canvas_down(),
+                "scroll_left" => ed.scroll_canvas_left(),
+                _ => ed.scroll_canvas_right(),
+            }
+        }
         "change_data" => {
             let ext = Ext {
                 fg_rgb: opt_rgb(&a[5]),

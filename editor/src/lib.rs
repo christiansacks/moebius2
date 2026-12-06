@@ -9,6 +9,7 @@
 
 pub mod brushes;
 mod halfblock;
+mod ops;
 pub mod tools;
 mod undo;
 
@@ -16,6 +17,7 @@ use libtextmode::document::{Block, Document, BLANK};
 use libtextmode::edit::flip_code_x;
 use libtextmode::layers::{composite_cell_at, make_layer};
 use libtextmode::palette::Rgb;
+pub use ops::Clip;
 pub use tools::{Colors, Mode, Press, Pt};
 use undo::Chunk;
 pub use undo::CursorUndo;
@@ -65,6 +67,8 @@ pub struct Editor {
     pub colorize_bg: bool,
     /// Edits waiting to be sent: `(x, y, block)`.
     pub outbox: Vec<(usize, usize, Block)>,
+    /// Where undo/redo last asked the text cursor to go (taken by the cursor logic).
+    pub undo_cursor: Option<(i64, i64)>,
     undo: Vec<Chunk>,
     redo: Vec<Chunk>,
 }
@@ -83,6 +87,7 @@ impl Editor {
             colorize_fg: true,
             colorize_bg: true,
             outbox: Vec::new(),
+            undo_cursor: None,
             undo: Vec::new(),
             redo: Vec::new(),
         }
@@ -132,26 +137,67 @@ impl Editor {
     pub fn latest_undo_has_block(&self, x: usize, y: usize) -> bool {
         match self.undo.last() {
             Some(Chunk::Individual(cells)) => cells.iter().any(|c| c.x == x && c.y == y),
-            None => false,
+            _ => false,
         }
     }
 
     pub fn undo(&mut self) {
-        if let Some(Chunk::Individual(cells)) = self.undo.pop() {
-            let redos = self.swap_cells(&cells);
-            self.redo.push(Chunk::Individual(redos));
+        if let Some(chunk) = self.undo.pop() {
+            let inverse = self.apply_chunk(chunk, false);
+            self.redo.push(inverse);
         }
     }
 
     pub fn redo(&mut self) {
-        if let Some(Chunk::Individual(cells)) = self.redo.pop() {
-            let undos = self.swap_cells(&cells);
-            self.undo.push(Chunk::Individual(undos));
+        if let Some(chunk) = self.redo.pop() {
+            let inverse = self.apply_chunk(chunk, true);
+            self.undo.push(inverse);
         }
     }
 
-    /// Apply a recorded step in reverse order, returning the inverse step.
-    fn swap_cells(&mut self, cells: &[undo::UndoCell]) -> Vec<undo::UndoCell> {
+    /// Reverse a step against the canvas and return the step that reverses it back.
+    fn apply_chunk(&mut self, chunk: Chunk, redo: bool) -> Chunk {
+        use libtextmode::edit as e;
+        match chunk {
+            Chunk::Individual(cells) => Chunk::Individual(self.swap_cells(&cells, redo)),
+            Chunk::InsertRow { y, blocks } => Chunk::DeleteRow {
+                y,
+                blocks: e::delete_row(&mut self.doc, y, Some(&blocks)),
+            },
+            Chunk::DeleteRow { y, blocks } => Chunk::InsertRow {
+                y,
+                blocks: e::insert_row(&mut self.doc, y, Some(&blocks)),
+            },
+            Chunk::InsertColumn { x, blocks } => Chunk::DeleteColumn {
+                x,
+                blocks: e::delete_column(&mut self.doc, x, Some(&blocks)),
+            },
+            Chunk::DeleteColumn { x, blocks } => Chunk::InsertColumn {
+                x,
+                blocks: e::insert_column(&mut self.doc, x, Some(&blocks)),
+            },
+            Chunk::ScrollUp => {
+                e::scroll_canvas_down(&mut self.doc);
+                Chunk::ScrollDown
+            }
+            Chunk::ScrollDown => {
+                e::scroll_canvas_up(&mut self.doc);
+                Chunk::ScrollUp
+            }
+            Chunk::ScrollLeft => {
+                e::scroll_canvas_right(&mut self.doc);
+                Chunk::ScrollRight
+            }
+            Chunk::ScrollRight => {
+                e::scroll_canvas_left(&mut self.doc);
+                Chunk::ScrollLeft
+            }
+        }
+    }
+
+    /// Apply a recorded step in reverse order, returning the inverse step. The text cursor is
+    /// sent to where it was before (undo) or after (redo) the last edit that recorded a position.
+    fn swap_cells(&mut self, cells: &[undo::UndoCell], redo: bool) -> Vec<undo::UndoCell> {
         let mut inverse = Vec::with_capacity(cells.len());
         for c in cells.iter().rev() {
             let i = self.doc.columns * c.y + c.x;
@@ -193,6 +239,13 @@ impl Editor {
                 }
                 self.queue(c.x, c.y, c.block);
             }
+            if let Some(cu) = c.cursor {
+                self.undo_cursor = Some(if redo {
+                    (cu.post_x, cu.post_y)
+                } else {
+                    (cu.prev_x, cu.prev_y)
+                });
+            }
         }
         inverse
     }
@@ -205,7 +258,7 @@ impl Editor {
         transparent: bool,
         cursor: Option<CursorUndo>,
     ) {
-        if self.undo.is_empty() {
+        if !matches!(self.undo.last(), Some(Chunk::Individual(_))) {
             self.start_undo();
         }
         if let Some(Chunk::Individual(cells)) = self.undo.last_mut() {

@@ -19,9 +19,16 @@ pub(crate) struct UndoCell {
     pub cursor: Option<CursorUndo>,
 }
 
-/// One undo step. Only cell-by-cell edits exist so far; canvas resizes and row/column
-/// operations join them as those tools are ported.
+/// One undo step. Structural edits store the row/column they pushed off the canvas.
 #[derive(Debug, Clone)]
 pub(crate) enum Chunk {
     Individual(Vec<UndoCell>),
+    InsertRow { y: usize, blocks: Vec<Block> },
+    DeleteRow { y: usize, blocks: Vec<Block> },
+    InsertColumn { x: usize, blocks: Vec<Block> },
+    DeleteColumn { x: usize, blocks: Vec<Block> },
+    ScrollUp,
+    ScrollDown,
+    ScrollLeft,
+    ScrollRight,
 }
