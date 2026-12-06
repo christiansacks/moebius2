@@ -34,7 +34,7 @@ pub enum PaletteKind {
     C64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Document {
     pub columns: usize,
     pub rows: usize,
@@ -50,6 +50,11 @@ pub struct Document {
     pub font_bytes: Option<Vec<u8>>,
     /// A custom 16-colour palette (XBin), as stored in the file (6-bit components).
     pub custom_palette: Option<Vec<Rgb>>,
+    /// Layers (empty for single-layer formats). The flattened result is always in `data`.
+    pub layers: Vec<crate::layers::Layer>,
+    pub animation: Option<crate::layers::Animation>,
+    /// `CCYYMMDD`, only stored by `.mob` files.
+    pub date: String,
     pub title: String,
     pub author: String,
     pub group: String,
@@ -113,6 +118,9 @@ pub(crate) fn base_document(
         font_height: None,
         font_bytes: None,
         custom_palette: None,
+        layers: Vec::new(),
+        animation: None,
+        date: String::new(),
         sauce,
     }
 }
@@ -154,4 +162,19 @@ pub(crate) fn cells_from_pairs(count: usize, bytes: &[u8]) -> Vec<Block> {
             }
         })
         .collect()
+}
+
+impl Document {
+    /// A blank canvas (light grey on black spaces), IBM VGA font, EGA palette.
+    pub fn new(columns: usize, rows: usize) -> Document {
+        base_document(None, columns, rows, vec![BLANK; columns * rows])
+    }
+}
+
+/// A rectangle of cells, as used for the clipboard and for transforms.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Blocks {
+    pub columns: usize,
+    pub rows: usize,
+    pub data: Vec<Block>,
 }

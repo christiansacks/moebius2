@@ -125,3 +125,13 @@ for (const [name, bytes] of Object.entries(hand)) {
     n++;
 }
 console.log(`wrote ${n} format files to ${out}`);
+
+// zlib fixture: varied text so node's deflate picks dynamic Huffman codes.
+{
+    const zlib = require("zlib");
+    let seed = 12345, text = "";
+    for (let i = 0; i < 4000; i++) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; text += String.fromCharCode(32 + (seed >> 16) % 90) + (i % 7 === 0 ? "ab,cd:" : ""); }
+    const fx = path.join(__dirname, "..", "libtextmode", "tests", "fixtures");
+    fs.writeFileSync(path.join(fx, "zlib_sample.txt"), text);
+    fs.writeFileSync(path.join(fx, "zlib_sample.z"), zlib.deflateSync(Buffer.from(text), {level: 9}));
+}

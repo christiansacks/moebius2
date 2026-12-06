@@ -1,0 +1,15 @@
+columns 3
+rows 2
+title ""
+author ""
+group ""
+date ""
+comments ""
+font "C64 PETSCII shifted"
+flags 0 0 0
+palette c64
+layers 1
+layer "L" 1 0 1 "normal" 0 0
+cells 65,7,0 66,15,4 67,2,1 68,14,9 69,0,15 70,5,3
+flat 65,7,0 66,15,4 67,2,1 68,14,9 69,0,15 70,5,3
+animation none

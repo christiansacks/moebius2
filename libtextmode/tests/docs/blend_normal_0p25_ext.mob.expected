@@ -1,0 +1,17 @@
+columns 3
+rows 2
+title ""
+author ""
+group ""
+date ""
+comments ""
+font "IBM VGA"
+flags 0 0 1
+palette ega
+layers 2
+layer "Background" 1 0 1 "normal" 0 0
+cells 65,7,0 66,15,4 67,2,1 68,14,9 69,0,15 70,5,3
+layer "Top" 1 0 0.25 "normal" 0 0
+cells 88,1,6,F200.30.90,B10.220.40,f160,b41 - 89,12,2,f99 - 90,8,8,B5.5.250 91,11,13
+flat 65,7,0,F178.135.150,B3.55.10,f138,b233 66,15,4 67,2,1,F34.151.64,B0.43.128,f29,b18 68,14,9 69,0,15,F21.21.21,B193.193.254,f233,b147 70,5,3,F149.64.191,B64.149.191,f97,b67
+animation none

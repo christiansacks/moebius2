@@ -1,0 +1,15 @@
+columns 3
+rows 2
+title ""
+author ""
+group ""
+date ""
+comments ""
+font "Topaz 500"
+flags 1 1 1
+palette ega
+layers 1
+layer "L" 1 0 1 "normal" 0 0
+cells 88,1,6,F200.30.90,B10.220.40,f160,b41 - 89,12,2,f99 - 90,8,8,B5.5.250 91,11,13
+flat 88,1,6,F200.30.90,B10.220.40,f160,b41 32,7,0 89,12,2,f99 32,7,0 90,8,8,B5.5.250 91,11,13
+animation none

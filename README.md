@@ -17,7 +17,8 @@ converter, a server and a WebAssembly build.
 | `ansi` reader | Parser, column detection and 256/true-colour support; matches the JS parser on a 51-file corpus |
 | `ansi_encode` | Legacy 16-colour, extended (256/true-colour) and UTF-8 export, plus the SAUCE trailer; matches the JS encoder on 204 outputs (4 variants x 51 files) |
 | `binary_text`, `xbin`, `ctrla` | Readers and writers for BIN, XBin (incl. compression, fonts, palettes) and Ctrl-A; checked against the JS on 150 generated files plus hand-built edge cases |
-| TDF fonts, layers, `.mob` | planned |
+| `layers`, `blend`, `mob`, `edit`, `json`, `zlib` | Layer compositing and blend modes, `.mob` files (own JSON + zlib, no dependencies), flips / rotate / insert / delete / scroll / resize, collaboration wire format; checked against the JS on 79 generated files and 38 operation cases |
+| TDF fonts | next |
 
 ## Target platforms
 
@@ -49,6 +50,8 @@ The parser reproduces the legacy behaviour, quirks included, so that existing ar
 * Comments made only of blank lines write no comment block; the JS writer writes an empty one.
 * XBin files are written with a single SAUCE record; the JS writer accidentally embedded a second one inside the cell data.
 * XBin files with too little cell data read the missing cells as blanks; the JS leaves `undefined` holes.
+* `.mob` files are compressed with the crate's own deflate (valid zlib, slightly larger than JS output).
+* `scroll_canvas_down` no longer leaves a stray extra row behind the canvas, and insert/delete outside the canvas are no-ops (the JS wrote past the end).
 * The 9-pixel font flag is read from bit 2 only, like the JS reader (the SAUCE spec uses two bits).
 
 ## Development
@@ -70,6 +73,7 @@ python3 tools/gen_tables.py     # regenerates the Rust lookup tables from the fi
 node tools/gen_ansi_oracle.js /path/to/moebius     # parser corpus + expected cell dumps
 node tools/gen_encode_oracle.js /path/to/moebius   # encoder outputs for 4 variants per file
 node tools/gen_formats_oracle.js /path/to/moebius  # BIN / XBin / Ctrl-A files and reader dumps
+node tools/gen_doc_oracle.js /path/to/moebius      # .mob files, layer blending, edit operations
 ```
 
 ## Licence

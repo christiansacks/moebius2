@@ -1,0 +1,19 @@
+columns 1
+rows 1
+title ""
+author ""
+group ""
+date ""
+comments ""
+font "IBM VGA"
+flags 1 1 0
+palette ega
+layers 1
+layer "Layer" 1 0 1 "normal" 0 0
+cells 1,2,3
+flat 1,2,3
+animation 8 1
+frame 0 0 "inchworm" undefined
+layers 1
+layer "Layer" 1 0 1 "normal" 0 0
+cells 1,2,3
