@@ -20,5 +20,6 @@ pub mod layers;
 pub mod mob;
 pub mod palette;
 pub mod sauce;
+pub mod tdf;
 pub mod xbin;
 pub mod zlib;

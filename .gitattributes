@@ -7,3 +7,4 @@ libtextmode/tests/corpus/** -text
 libtextmode/tests/fixtures/** -text
 libtextmode/tests/formats/** -text
 libtextmode/tests/docs/** -text
+libtextmode/tests/tdf/** -text

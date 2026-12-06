@@ -1,0 +1,7 @@
+dir Alpha Alpha -
+dir sub sub -
+font ColourFont a_one.TDF 0
+font First z_two.tdf 0
+font Outline m_outline.tdf 0
+font Second z_two.tdf 1
+font Third z_two.tdf 2

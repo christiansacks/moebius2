@@ -18,7 +18,8 @@ converter, a server and a WebAssembly build.
 | `ansi_encode` | Legacy 16-colour, extended (256/true-colour) and UTF-8 export, plus the SAUCE trailer; matches the JS encoder on 204 outputs (4 variants x 51 files) |
 | `binary_text`, `xbin`, `ctrla` | Readers and writers for BIN, XBin (incl. compression, fonts, palettes) and Ctrl-A; checked against the JS on 150 generated files plus hand-built edge cases |
 | `layers`, `blend`, `mob`, `edit`, `json`, `zlib` | Layer compositing and blend modes, `.mob` files (own JSON + zlib, no dependencies), flips / rotate / insert / delete / scroll / resize, collaboration wire format; checked against the JS on 79 generated files and 38 operation cases |
-| TDF fonts | next |
+| `tdf` | TheDraw font files: parser, font index, glyph-to-cells conversion; checked on 18 synthetic fonts (including malformed ones) |
+| fonts, rendering, PNG, CLI | next |
 
 ## Target platforms
 
@@ -74,6 +75,7 @@ node tools/gen_ansi_oracle.js /path/to/moebius     # parser corpus + expected ce
 node tools/gen_encode_oracle.js /path/to/moebius   # encoder outputs for 4 variants per file
 node tools/gen_formats_oracle.js /path/to/moebius  # BIN / XBin / Ctrl-A files and reader dumps
 node tools/gen_doc_oracle.js /path/to/moebius      # .mob files, layer blending, edit operations
+node tools/gen_tdf_oracle.js /path/to/moebius      # synthetic TheDraw fonts + index
 ```
 
 ## Licence
