@@ -269,15 +269,12 @@ impl Editor {
                         ext(b.left),
                     )
                 };
+                // Same order as the legacy tool; neighbours above/below win over left/right.
                 if fy == ty - 1 && l {
                     put_left(self);
-                } else if fy == ty - 1 && r {
+                } else if (fy == ty - 1 && r) || (fy == ty + 1 && r) {
                     put_right(self);
-                } else if fy == ty + 1 && r {
-                    put_right(self);
-                } else if fy == ty + 1 && l {
-                    put_left(self);
-                } else if fx == tx - 1 && l {
+                } else if (fy == ty + 1 && l) || (fx == tx - 1 && l) {
                     put_left(self);
                 } else if fx == tx + 1 && r {
                     put_right(self);
