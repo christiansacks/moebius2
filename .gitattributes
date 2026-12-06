@@ -1,0 +1,7 @@
+# Source and docs: always LF, on every platform.
+* text=auto eol=lf
+
+# Test data is compared byte-for-byte (and the .ans files contain meaningful CR/LF bytes),
+# so it must never be converted when checked out on Windows.
+libtextmode/tests/corpus/** -text
+libtextmode/tests/fixtures/** -text
