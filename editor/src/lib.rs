@@ -80,6 +80,8 @@ pub struct Editor {
     pub tool: Option<Tool>,
     pub insert_mode: bool,
     pub overwrite_mode: bool,
+    /// Behave like the macOS build (Cmd+arrows, Insert key, menu-owned undo/redo/select-all).
+    pub darwin: bool,
     /// Characters on the F-keys of the current set.
     pub fkeys: [u8; 12],
     /// All F-key sets and the one in use.
@@ -128,6 +130,7 @@ impl Editor {
             tool: None,
             insert_mode: false,
             overwrite_mode: false,
+            darwin: false,
             fkeys: [0; 12],
             fkey_sets: Vec::new(),
             fkey_index: 0,

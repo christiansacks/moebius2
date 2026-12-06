@@ -81,9 +81,18 @@ fn want_clip(v: &Value) -> Option<String> {
 
 #[test]
 fn key_sessions_match_legacy_keyboard() {
-    let text = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/oracle/key_sessions.json"
+    run("key_sessions.json", false);
+}
+
+#[test]
+fn key_sessions_match_legacy_keyboard_on_macos() {
+    run("key_sessions_darwin.json", true);
+}
+
+fn run(file: &str, darwin: bool) {
+    let text = std::fs::read_to_string(format!(
+        "{}/tests/oracle/{file}",
+        env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap();
     let root = json::parse(&text).unwrap();
@@ -100,6 +109,7 @@ fn key_sessions_match_legacy_keyboard() {
             .map(|c| parse_cell(c))
             .collect();
         let mut ed = Editor::new(doc);
+        ed.darwin = darwin;
         ed.fkey_sets = s
             .get("fkey_sets")
             .unwrap()

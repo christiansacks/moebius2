@@ -1,11 +1,15 @@
 // Key press sessions through the real keyboard.js and the tool modules it feeds.
 // Usage: node tools/gen_key_oracle.js <cs-moebius dir> <out dir>
+const DARWIN = !!process.env.DARWIN;
+if (DARWIN) Object.defineProperty(process, "platform", {value: "darwin"});
 const fs = require("fs");
 const path = require("path");
 const {load} = require("./legacy_editor.js");
 const [root, out] = [process.argv[2], process.argv[3]];
 const {doc, toolbar, tools, mouse, palette, cursor, keyboard, clip_state, ui_state, dom_state, sender_handlers} = load(root);
-keyboard.chat_input = {}; // never focused; stops an undefined activeElement counting as the chat box
+keyboard.chat_input = {};
+keyboard.on("insert", () => { keyboard.overwrite_mode = false; }); // what ui.js does
+ // never focused; stops an undefined activeElement counting as the chat box
 const ev = (x, y) => ({clientX: x * 8 + 4, clientY: y * 16 + 8, button: 0, shiftKey: false, ctrlKey: false, altKey: false});
 
 function rng(seed) {
@@ -103,7 +107,8 @@ async function scenario(seed) {
             if ((m.toLowerCase() === "x" || m.toLowerCase() === "c") && !sel_ok()) op = key("ArrowDown", "x");
             else op = key("Key" + m.toUpperCase(), m, r() < 0.2, true);
         }
-        else if (k < 87) op = key(pick(["ArrowLeft", "KeyA", "Digit1", "Tab"]), pick(["a", "x"]), r() < 0.5, r() < 0.5, r() < 0.5, true);
+        else if (k < 87) op = key(pick(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyA", "Digit1", "Tab"]), pick(["a", "x"]), r() < 0.5, false, false, true);
+        else if (k < 88 && r() < 0.5) op = key("Insert", "Insert");
         else if (k < 88) op = key(pick(["KeyA", "ArrowUp", "Digit2", "KeyC"]), "a", false, true, true, false);
         else if (k < 90) op = ["numpad", r() < 0.5];
         else if (k < 91) op = ["use_shift", r() < 0.5];
@@ -119,6 +124,6 @@ async function scenario(seed) {
     fs.mkdirSync(out, {recursive: true});
     const all = [];
     for (let s = 1; s <= 120; s++) { try { all.push(await scenario(s)); } catch (e) { console.error("seed", s, e.stack.split("\n").slice(0, 5).join("\n")); throw e; } }
-    fs.writeFileSync(path.join(out, "key_sessions.json"), JSON.stringify(all));
+    fs.writeFileSync(path.join(out, DARWIN ? "key_sessions_darwin.json" : "key_sessions.json"), JSON.stringify(all));
     console.log("wrote", all.length, "sessions");
 })().catch(() => process.exit(1));

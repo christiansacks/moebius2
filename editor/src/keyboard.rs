@@ -1,6 +1,7 @@
 //! Keyboard: turns key presses into editor actions, the way the legacy `keyboard.js` does.
 //!
-//! The macOS-only Meta and Insert handling is not ported (it is not oracle-testable on Linux).
+//! `Editor::darwin` switches on the macOS-only handling: Cmd+arrows, the Insert key, and Ctrl+Z/Y/A
+//! being left to the menu.
 
 use crate::{Editor, MoveKey};
 use libtextmode::encodings::unicode_to_cp437;
@@ -41,6 +42,7 @@ enum Action {
     Backspace,
     DeleteKey,
     Escape,
+    ToggleInsert,
 }
 
 fn digit(code: &str) -> Option<u8> {
@@ -48,7 +50,7 @@ fn digit(code: &str) -> Option<u8> {
     (n <= 7).then_some(n)
 }
 
-fn ctrl_key(e: &KeyEvent) -> (Vec<Action>, bool) {
+fn ctrl_key(e: &KeyEvent, darwin: bool) -> (Vec<Action>, bool) {
     if let Some(n) = digit(&e.code) {
         return (vec![Action::ToggleFg(n)], false);
     }
@@ -56,9 +58,9 @@ fn ctrl_key(e: &KeyEvent) -> (Vec<Action>, bool) {
         "c" | "C" => (vec![Action::Copy], false),
         "v" | "V" => (vec![Action::Paste], false),
         "x" | "X" => (vec![Action::Cut], false),
-        "z" | "Z" => (vec![Action::Undo], true),
-        "y" | "Y" => (vec![Action::Redo], true),
-        "a" | "A" => (vec![Action::SelectAll], true),
+        "z" | "Z" if !darwin => (vec![Action::Undo], true),
+        "y" | "Y" if !darwin => (vec![Action::Redo], true),
+        "a" | "A" if !darwin => (vec![Action::SelectAll], true),
         _ => (vec![], false),
     }
 }
@@ -88,7 +90,23 @@ fn alt_key(e: &KeyEvent) -> (Vec<Action>, bool) {
     }
 }
 
-fn plain_key(e: &KeyEvent, use_numpad: bool, use_shift: bool) -> (Vec<Action>, bool) {
+fn meta_key(e: &KeyEvent, use_shift: bool) -> (Vec<Action>, bool) {
+    let key = match e.code.as_str() {
+        "ArrowLeft" => MoveKey::StartOfRow,
+        "ArrowUp" => MoveKey::PageUp,
+        "ArrowRight" => MoveKey::EndOfRow,
+        "ArrowDown" => MoveKey::PageDown,
+        _ => return (vec![], false),
+    };
+    let mut v = Vec::new();
+    if e.shift && use_shift {
+        v.push(Action::StartSelection);
+    }
+    v.push(Action::Move(key));
+    (v, true)
+}
+
+fn plain_key(e: &KeyEvent, use_numpad: bool, use_shift: bool, darwin: bool) -> (Vec<Action>, bool) {
     if use_numpad {
         let a = match e.code.as_str() {
             "Numpad1" | "Numpad3" => Some(Action::FKey(1)),
@@ -137,6 +155,14 @@ fn plain_key(e: &KeyEvent, use_numpad: bool, use_shift: bool) -> (Vec<Action>, b
         "Backspace" => (vec![Action::Backspace], false),
         "Delete" => (vec![Action::DeleteKey], false),
         "Escape" => (vec![Action::Escape], false),
+        "Insert" => (
+            if darwin {
+                vec![Action::ToggleInsert]
+            } else {
+                vec![]
+            },
+            false,
+        ),
         code => {
             if let Some(n) = code.strip_prefix('F').and_then(|n| n.parse::<usize>().ok()) {
                 if (1..=12).contains(&n) {
@@ -166,11 +192,17 @@ impl Editor {
     /// Handle a key press. Returns true when the browser's default action should be prevented.
     pub fn keydown(&mut self, e: &KeyEvent) -> bool {
         let (actions, prevent) = if e.ctrl && !e.alt && !e.meta {
-            ctrl_key(e)
+            ctrl_key(e, self.darwin)
         } else if e.alt && !e.ctrl && !e.meta {
             alt_key(e)
+        } else if e.meta && !e.ctrl && !e.alt {
+            if self.darwin {
+                meta_key(e, self.use_shift)
+            } else {
+                (vec![], false)
+            }
         } else if !e.ctrl && !e.alt && !e.meta {
-            plain_key(e, self.use_numpad, self.use_shift)
+            plain_key(e, self.use_numpad, self.use_shift, self.darwin)
         } else {
             (vec![], false)
         };
@@ -190,6 +222,11 @@ impl Editor {
 
     fn perform(&mut self, a: Action) {
         match a {
+            Action::ToggleInsert => {
+                self.insert_mode = !self.insert_mode;
+                // The status bar's handler for the event also clears overwrite mode.
+                self.overwrite_mode = false;
+            }
             Action::ToggleFg(n) => self.toggle_fg(n),
             Action::ToggleBg(n) => self.toggle_bg(n),
             Action::Copy => {
