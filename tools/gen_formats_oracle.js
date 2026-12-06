@@ -135,3 +135,42 @@ console.log(`wrote ${n} format files to ${out}`);
     fs.writeFileSync(path.join(fx, "zlib_sample.txt"), text);
     fs.writeFileSync(path.join(fx, "zlib_sample.z"), zlib.deflateSync(Buffer.from(text), {level: 9}));
 }
+
+// zstd fixtures: real compressed frames from node (levels 1..19, text / repeated / random / JSON-like data).
+{
+    const zlib = require("zlib");
+    const fx = path.join(__dirname, "..", "libtextmode", "tests", "fixtures", "zstd");
+    fs.rmSync(fx, {recursive: true, force: true});
+    fs.mkdirSync(fx, {recursive: true});
+    let seed = 99;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 8;
+    const words = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu"];
+    const text = (n) => { let s = ""; while (s.length < n) s += words[rnd() % words.length] + (rnd() % 7 === 0 ? ".\n" : " "); return Buffer.from(s.slice(0, n)); };
+    const json = (n) => Buffer.from(JSON.stringify(Array.from({length: n}, (_, i) => ({code: rnd() % 256, fg: rnd() % 16, bg: rnd() % 16, name: words[i % 12]}))));
+    const samples = {
+        empty: Buffer.alloc(0),
+        one_byte: Buffer.from("x"),
+        tiny_text: Buffer.from("hello hello hello hello"),
+        rle_run: Buffer.alloc(5000, 0x41),
+        text_2k: text(2000),
+        text_20k: text(20000),
+        text_300k: text(300000),
+        json_small: json(60),
+        json_big: json(4000),
+        random_1k: Buffer.from(Array.from({length: 1000}, () => rnd() & 255)),
+        random_200k: Buffer.from(Array.from({length: 200000}, () => rnd() & 255)),
+        skewed_bytes: Buffer.from(Array.from({length: 30000}, () => (rnd() % 8 === 0 ? rnd() & 255 : 32))),
+        binary_cells: Buffer.from(Array.from({length: 40000}, (_, i) => (i % 2 ? (rnd() % 16) * 17 : 32 + (rnd() % 90)))),
+        repeats_far: Buffer.concat([text(50000), text(100), text(50000).subarray(0, 40000)]),
+    };
+    let n = 0;
+    for (const [name, buf] of Object.entries(samples)) {
+        fs.writeFileSync(path.join(fx, `${name}.raw`), buf);
+        for (const level of [1, 3, 9, 19]) {
+            const z = zlib.zstdCompressSync(buf, {params: {[zlib.constants.ZSTD_c_compressionLevel]: level, [zlib.constants.ZSTD_c_checksumFlag]: level >= 9 ? 1 : 0}});
+            fs.writeFileSync(path.join(fx, `${name}.l${level}.zst`), z);
+            n++;
+        }
+    }
+    console.log(`wrote ${n} zstd fixtures`);
+}

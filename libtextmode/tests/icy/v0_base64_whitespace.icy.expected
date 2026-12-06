@@ -1,0 +1,7 @@
+columns 2
+rows 1
+extended 0
+layers 1
+layer "w" 1 0
+cells 65,1,2 66,3,4
+flat 65,1,2 66,3,4

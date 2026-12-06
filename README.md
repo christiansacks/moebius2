@@ -21,7 +21,8 @@ converter, a server and a WebAssembly build.
 | `tdf` | TheDraw font files: parser, font index, glyph-to-cells conversion; checked on 18 synthetic fonts (including malformed ones) |
 | `render`, `png`, `font_table` | Software renderer (8/9 px cells, iCE and blink frames, true colour, C64 background) and PNG writer/reader; the 60 bitmap fonts from the legacy app are built in. Checked by pixel-level unit tests and by eye on the app's own artwork (the JS renderer needs a browser canvas, so it cannot serve as an oracle) |
 | `formats`, CLI (`moebius2`) | Format dispatch by extension and a command-line tool: `convert` between ANSI / BIN / XBin / Ctrl-A / `.mob` / PNG, and `info` |
-| `.icy`, ANSI animation (ansimation), APNG export | not yet |
+| `icy`, `zstd` | IcyDraw reader (v0 and v1 layouts) with a dependency-free Zstandard decoder (checked on 56 frames from node's zstd, checksums verified); 24 generated `.icy` files match the JS reader |
+| ANSI animation (ansimation), APNG export, `.icy` writing | not yet |
 
 ## Target platforms
 
@@ -54,6 +55,7 @@ The parser reproduces the legacy behaviour, quirks included, so that existing ar
 * XBin files are written with a single SAUCE record; the JS writer accidentally embedded a second one inside the cell data.
 * XBin files with too little cell data read the missing cells as blanks; the JS leaves `undefined` holes.
 * 46 font names in the legacy lookup table point at font files the app never shipped (for example `IBM VGA 720`); those fall back to IBM VGA instead of failing.
+* `.icy` cells above U+00FF map back to CP437 (full block U+2588 becomes 219). The JS reader passed a string to the numeric lookup, so every such cell became code 0 and IcyDraw artwork lost its graphics.
 * SAUCE dates use UTC; the JS used the local time zone.
 * `.mob` files are compressed with the crate's own deflate (valid zlib, slightly larger than JS output).
 * `scroll_canvas_down` no longer leaves a stray extra row behind the canvas, and insert/delete outside the canvas are no-ops (the JS wrote past the end).
@@ -80,6 +82,8 @@ node tools/gen_encode_oracle.js /path/to/moebius   # encoder outputs for 4 varia
 node tools/gen_formats_oracle.js /path/to/moebius  # BIN / XBin / Ctrl-A files and reader dumps
 node tools/gen_doc_oracle.js /path/to/moebius      # .mob files, layer blending, edit operations
 node tools/gen_tdf_oracle.js /path/to/moebius      # synthetic TheDraw fonts + index
+node tools/gen_icy_oracle.js /path/to/moebius      # IcyDraw files (v0, v1, zstd)
+python3 tools/gen_font_table.py /path/to/moebius   # built-in fonts + name lookup
 ```
 
 ## Licence

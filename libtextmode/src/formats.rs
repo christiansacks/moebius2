@@ -1,7 +1,7 @@
 //! Picking a reader or writer from a file name, and today's date for SAUCE records.
 
 use crate::document::{Document, EncodeOptions, FormatError};
-use crate::{ansi, ansi_encode, binary_text, ctrla, mob, render, xbin};
+use crate::{ansi, ansi_encode, binary_text, ctrla, icy, mob, render, xbin};
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,7 +63,7 @@ pub fn read(bytes: &[u8], format: Format, columns: Option<usize>) -> Result<Docu
         Format::XBin => xbin::parse(bytes)?,
         Format::CtrlA => ctrla::parse(bytes),
         Format::Ansi => ansi::parse(bytes, &ansi::ParseOptions { columns }),
-        Format::Icy => return Err(FormatError(".icy files are not supported yet".into())),
+        Format::Icy => icy::parse(bytes)?,
         Format::Png => return Err(FormatError("PNG images cannot be opened as artwork".into())),
     };
     if doc.extended_colors.is_none() {
@@ -90,7 +90,9 @@ pub fn write(
         Format::CtrlA => Ok(ctrla::encode(doc, options)),
         Format::Ansi => Ok(ansi_encode::encode(doc, options)),
         Format::Png => Ok(render::export_png(doc)),
-        Format::Icy => Err(FormatError(".icy files are not supported yet".into())),
+        Format::Icy => Err(FormatError(
+            ".icy files can be read but not written yet".into(),
+        )),
     }
 }
 
