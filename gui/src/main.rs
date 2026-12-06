@@ -54,17 +54,25 @@ const DEFAULT_FKEYS: [[u8; 12]; 20] = [
     [32; 12],
 ];
 
-const TOOLS: [(Tool, &str, &str); 10] = [
-    (Tool::Select, "Selection", "▭"),
-    (Tool::Brush, "Freehand", "✎"),
-    (Tool::Shifter, "Character brush", "▒"),
-    (Tool::Line, "Line", "╱"),
-    (Tool::RectangleOutline, "Rectangle outline", "▢"),
-    (Tool::RectangleFilled, "Filled rectangle", "■"),
-    (Tool::EllipseOutline, "Ellipse outline", "◯"),
-    (Tool::EllipseFilled, "Filled ellipse", "●"),
-    (Tool::Fill, "Fill", "▼"),
-    (Tool::Sample, "Sample", "◉"),
+/// Sidebar buttons: the tool, an optional second tool for the right half of the button (the
+/// rectangle and ellipse icons show outline on the left and filled on the right), and the tooltip.
+const TOOLS: [(Tool, Option<Tool>, &str); 8] = [
+    (Tool::Select, None, "Selection"),
+    (Tool::Brush, None, "Freehand"),
+    (Tool::Shifter, None, "Character brush"),
+    (Tool::Line, None, "Line"),
+    (
+        Tool::RectangleOutline,
+        Some(Tool::RectangleFilled),
+        "Rectangle: left outline, right filled",
+    ),
+    (
+        Tool::EllipseOutline,
+        Some(Tool::EllipseFilled),
+        "Ellipse: left outline, right filled",
+    ),
+    (Tool::Fill, None, "Fill"),
+    (Tool::Sample, None, "Sample"),
 ];
 
 const MODES: [(Mode, &str); 6] = [
@@ -543,9 +551,9 @@ impl App {
             });
         }
         ui.add_space(6.0);
-        for (tool, name, glyph) in TOOLS {
+        for (tool, alt, name) in TOOLS {
             let (rect, resp) = ui.allocate_exact_size(Vec2::new(SIDEBAR, 34.0), Sense::click());
-            if self.ed.tool == Some(tool) {
+            if self.ed.tool == Some(tool) || (alt.is_some() && self.ed.tool == alt) {
                 ui.painter()
                     .rect_filled(rect, 0.0, Color32::from_black_alpha(160));
             } else if resp.hovered() {
@@ -560,17 +568,15 @@ impl App {
                     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                     Color32::WHITE,
                 );
-            } else {
-                ui.painter().text(
-                    rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    glyph,
-                    FontId::proportional(18.0),
-                    TEXT,
-                );
             }
+            let right_half = resp
+                .interact_pointer_pos()
+                .is_some_and(|p| p.x > rect.center().x);
             if resp.on_hover_text(name).clicked() {
-                self.ed.start_tool(tool);
+                self.ed.start_tool(match alt {
+                    Some(filled) if right_half => filled,
+                    _ => tool,
+                });
             }
         }
     }
