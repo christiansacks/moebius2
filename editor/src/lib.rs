@@ -11,6 +11,7 @@ pub mod brushes;
 mod cursor;
 mod fonttool;
 mod halfblock;
+mod keyboard;
 mod mouse;
 mod ops;
 pub mod tools;
@@ -18,6 +19,7 @@ mod undo;
 
 pub use cursor::{Cursor, CursorMode, LineCommand, MoveKey, ScrollDir, Selection, Tool};
 pub use fonttool::FontTool;
+pub use keyboard::KeyEvent;
 use libtextmode::document::{Block, Document, BLANK};
 use libtextmode::edit::flip_code_x;
 use libtextmode::layers::{composite_cell_at, make_layer};
@@ -77,6 +79,11 @@ pub struct Editor {
     pub overwrite_mode: bool,
     /// Characters on the F-keys of the current set.
     pub fkeys: [u8; 12],
+    /// All F-key sets and the one in use.
+    pub fkey_sets: Vec<[u8; 12]>,
+    pub fkey_index: usize,
+    pub use_numpad: bool,
+    pub use_shift: bool,
     /// The last block copied or cut (what the system clipboard holds).
     pub clipboard: Option<Clip>,
     pub mouse: Mouse,
@@ -113,6 +120,10 @@ impl Editor {
             insert_mode: false,
             overwrite_mode: false,
             fkeys: [0; 12],
+            fkey_sets: Vec::new(),
+            fkey_index: 0,
+            use_numpad: false,
+            use_shift: true,
             clipboard: None,
             mouse: Mouse::default(),
             font_tool: FontTool::default(),

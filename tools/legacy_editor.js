@@ -30,7 +30,7 @@ function load(root) {
     const ui_state = {zoom: 1};
     const dom_state = {left: 0, top: 0};
     const listeners = {};
-    const keyboard = Object.assign(new events.EventEmitter(), {insert_mode: false, overwrite_mode: false});
+    const sender_handlers = {};
     const {palette_256} = require(path.join(app, "libtextmode", "palette.js"));
     let docref;
     const palette = {
@@ -42,6 +42,9 @@ function load(root) {
         set_truecolor_fg(r, g, b) { this.fg_idx = null; this.fg_rgb = {r, g, b}; if (!docref.extended_colors) docref.extended_colors = true; },
         set_truecolor_bg(r, g, b) { this.bg_idx = null; this.bg_rgb = {r, g, b}; if (!docref.extended_colors) docref.extended_colors = true; },
         draw_colors() { return {fg: this.fg_value, bg: this.bg_value, fg_rgb: this.fg_rgb || undefined, bg_rgb: this.bg_rgb || undefined, fg_idx: this.fg_idx !== null ? this.fg_idx : undefined, bg_idx: this.bg_idx !== null ? this.bg_idx : undefined}; },
+        // Copied from app/document/palette.js (the real module needs the DOM).
+        toggle_fg(num) { if (this.fg == num || (this.fg >= 8 && this.fg != num + 8)) this.fg = num + 8; else this.fg = num; },
+        toggle_bg(num) { if (this.bg == num || (this.bg >= 8 && this.bg != num + 8)) this.bg = num + 8; else this.bg = num; },
         select_attribute() {},
     };
     const clip_state = {copied: null, paste: null};
@@ -53,11 +56,10 @@ function load(root) {
     const toolbar = {on() {}, show_font() {}, show_select() {}, show_brush() {}, show_sample() {}, set_sample() {}, change_custom_brush(num) { if (this.mode != this.modes.CUSTOM_BLOCK) this.mode = this.modes.CUSTOM_BLOCK; this.custom_block_index = this.fkeys[this.fkey_index][num]; }, fkeys: [[]], fkey_index: 0, f_key(n) { return this.fkeys[this.fkey_index][n]; }, brush_size: 1, custom_block_index: 176, mode: 0, modes: {HALF_BLOCK: 0, CUSTOM_BLOCK: 1, SHADING_BLOCK: 2, REPLACE_COLOR: 3, BLINK: 4, COLORIZE: 5}, colorize_fg: true, colorize_bg: true};
     const stubs = {
         electron: ghost(),
-        "../senders": {on() {}, send() {}, send_sync() {}, msg_box() { return 0; }},
+        "../senders": {on(name, fn) { if (name === "use_shift") sender_handlers.use_shift = fn; }, send() {}, send_sync() {}, msg_box() { return 0; }},
         "./ui/chat": ghost(),
         "../ui/ui": {toolbar, tools, statusbar: ghost(), zoom_in() {}, zoom_out() {}, actual_size() {}, get_canvas_zoom: () => ui_state.zoom},
         "./clipboard": clipboard,
-        "../input/keyboard": keyboard,
         "../palette": palette,
         "./overlay": {Overlay: class { destroy() {} update() {} fill_style() {} fill_rect() {} background_color() {} hide() {} show() {} }},
     };
@@ -79,6 +81,11 @@ function load(root) {
     L.render_scroll_canvas_up = L.render_scroll_canvas_down = L.render_scroll_canvas_left = L.render_scroll_canvas_right = () => {};
 
     const doc = require(path.join(app, "document", "doc.js"));
+    // The real keyboard.js: key presses become the same events the tools listen to.
+    const keyboard = require(path.join(app, "document", "input", "keyboard.js"));
+    keyboard.on("toggle_fg", (n) => palette.toggle_fg(n));
+    keyboard.on("toggle_bg", (n) => palette.toggle_bg(n));
+    toolbar.fkeys_listener = keyboard.on("change_fkeys", (n) => { toolbar.fkey_index = n; });
     const brushes = require(path.join(app, "document", "tools", "brushes.js"));
     docref = doc;
     const T = path.join(app, "document", "tools");
@@ -91,7 +98,7 @@ function load(root) {
     Module._load = original;
     // Rendering (fonts, canvases) is irrelevant to the cell edits under test.
     doc.ready = () => {};
-    return {doc, brushes, toolbar, L, tools, mouse, palette, cursor, keyboard, clip_state, ui_state, dom_state, listeners, fontmod};
+    return {doc, brushes, toolbar, L, tools, mouse, palette, cursor, keyboard, clip_state, ui_state, dom_state, listeners, fontmod, sender_handlers};
 }
 
 module.exports = {load};

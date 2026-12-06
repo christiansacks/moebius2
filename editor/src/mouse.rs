@@ -21,6 +21,8 @@ pub struct View {
     pub font_width: f64,
     pub font_height: f64,
     pub zoom: f64,
+    /// Rows visible in the viewport (Page Up/Down distance).
+    pub rows_in_view: i64,
 }
 
 impl Default for View {
@@ -31,6 +33,7 @@ impl Default for View {
             font_width: 8.0,
             font_height: 16.0,
             zoom: 1.0,
+            rows_in_view: 6,
         }
     }
 }
