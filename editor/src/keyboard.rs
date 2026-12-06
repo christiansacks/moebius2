@@ -236,10 +236,12 @@ impl Editor {
 
     fn toggle_bg(&mut self, n: u8) {
         let bg = self.colors.bg;
-        self.set_bg(if bg == n || (bg >= 8 && bg != n + 8) {
-            n + 8
+        if bg == n || (bg >= 8 && bg != n + 8) {
+            self.set_bg(n + 8);
         } else {
-            n
-        });
+            self.set_bg(n);
+            // Only choosing the plain colour is announced to other users.
+            self.collab_set_bg(n);
+        }
     }
 }

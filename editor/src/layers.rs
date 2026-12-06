@@ -216,7 +216,7 @@ impl Editor {
     // ---- animation ----
 
     /// Store the frame being edited back into the animation.
-    fn sync_frame(&mut self) {
+    pub(crate) fn sync_frame(&mut self) {
         let cur = self.current_frame;
         if let Some(anim) = self.doc.animation.as_mut() {
             if let Some(f) = anim.frames.get_mut(cur) {
@@ -253,16 +253,18 @@ impl Editor {
             }],
         });
         self.current_frame = 0;
+        self.collab_note("doc.animation_changed", vec![]);
     }
 
     pub fn disable_animation_mode(&mut self) {
         if self.doc.animation.take().is_some() {
             self.current_frame = 0;
+            self.collab_note("doc.animation_changed", vec![]);
         }
     }
 
     /// Show a frame without saving the one being left (used after frames were rearranged).
-    fn load_frame(&mut self, idx: usize) {
+    pub(crate) fn load_frame(&mut self, idx: usize) {
         let Some(anim) = self.doc.animation.as_ref() else {
             return;
         };
@@ -285,6 +287,7 @@ impl Editor {
         }
         self.sync_frame();
         self.load_frame(idx as usize);
+        self.pending_renders += 1;
     }
 
     pub fn clone_frame(&mut self, idx: i64) {
@@ -300,8 +303,28 @@ impl Editor {
             reveal: String::new(),
             scene_break: Some(Value::Bool(false)),
         };
+        let delay = src.delay_ms;
+        let cells: Vec<Block> = src.layers[0]
+            .data
+            .iter()
+            .map(|c| c.unwrap_or(BLANK))
+            .collect();
         anim.frames.insert(idx as usize + 1, clone);
         self.load_frame(idx as usize + 1);
+        self.pending_renders += 1;
+        self.collab_note("doc.animation_changed", vec![]);
+        let (columns, rows) = (self.doc.columns, self.doc.rows);
+        if let Some(c) = self.collab.as_mut().filter(|c| c.animation_server) {
+            let doc = Value::Obj(vec![
+                ("columns".into(), Value::Num(columns as f64)),
+                ("rows".into(), Value::Num(rows as f64)),
+                (
+                    "compressed_data".into(),
+                    libtextmode::edit::compress_cells(&cells),
+                ),
+            ]);
+            c.frame_clone(idx, delay, doc);
+        }
     }
 
     pub fn add_blank_frame(&mut self, after_idx: i64, scene_break: bool) {
@@ -323,6 +346,11 @@ impl Editor {
             },
         );
         self.load_frame((after_idx + 1) as usize);
+        self.pending_renders += 1;
+        self.collab_note("doc.animation_changed", vec![]);
+        if let Some(c) = self.collab.as_mut().filter(|c| c.animation_server) {
+            c.frame_add(after_idx, scene_break);
+        }
     }
 
     pub fn delete_frame(&mut self, idx: i64) {
@@ -335,6 +363,11 @@ impl Editor {
         anim.frames.remove(idx as usize);
         let new_idx = (idx as usize).min(anim.frames.len() - 1);
         self.load_frame(new_idx);
+        self.pending_renders += 1;
+        self.collab_note("doc.animation_changed", vec![]);
+        if let Some(c) = self.collab.as_mut().filter(|c| c.animation_server) {
+            c.frame_delete(idx);
+        }
     }
 
     pub fn move_frame(&mut self, from: i64, drop_before: i64) {
@@ -355,17 +388,28 @@ impl Editor {
         } as usize;
         anim.frames.insert(insert_at, frame);
         self.load_frame(insert_at);
+        self.pending_renders += 1;
+        self.collab_note("doc.animation_changed", vec![]);
+        if let Some(c) = self.collab.as_mut().filter(|c| c.animation_server) {
+            c.frame_move(from, drop_before);
+        }
     }
 
     pub fn set_frame_delay(&mut self, idx: i64, delay_ms: f64) {
-        if let Some(f) = self.frame_mut(idx) {
-            f.delay_ms = delay_ms.max(0.0);
+        let Some(f) = self.frame_mut(idx) else { return };
+        f.delay_ms = delay_ms.max(0.0);
+        self.collab_note("doc.animation_changed", vec![]);
+        if let Some(c) = self.collab.as_mut().filter(|c| c.animation_server) {
+            c.frame_meta(idx, vec![("delay_ms", Value::Num(delay_ms))]);
         }
     }
 
     pub fn set_frame_reveal(&mut self, idx: i64, reveal: &str) {
-        if let Some(f) = self.frame_mut(idx) {
-            f.reveal = reveal.to_string();
+        let Some(f) = self.frame_mut(idx) else { return };
+        f.reveal = reveal.to_string();
+        self.collab_note("doc.animation_changed", vec![]);
+        if let Some(c) = self.collab.as_mut().filter(|c| c.animation_server) {
+            c.frame_meta(idx, vec![("reveal", Value::Str(reveal.to_string()))]);
         }
     }
 
@@ -373,15 +417,20 @@ impl Editor {
         if idx == 0 {
             return;
         }
-        if let Some(f) = self.frame_mut(idx) {
-            f.scene_break = Some(Value::Bool(value));
+        let Some(f) = self.frame_mut(idx) else { return };
+        f.scene_break = Some(Value::Bool(value));
+        self.collab_note("doc.animation_changed", vec![]);
+        if let Some(c) = self.collab.as_mut().filter(|c| c.animation_server) {
+            c.frame_meta(idx, vec![("scene_break", Value::Bool(value))]);
         }
     }
 
     pub fn set_animation_fps(&mut self, fps: f64) {
-        if let Some(a) = self.doc.animation.as_mut() {
-            a.fps = fps.clamp(1.0, 60.0);
-        }
+        let Some(a) = self.doc.animation.as_mut() else {
+            return;
+        };
+        a.fps = fps.clamp(1.0, 60.0);
+        self.collab_note("doc.animation_changed", vec![]);
     }
 
     fn frame_mut(&mut self, idx: i64) -> Option<&mut Frame> {

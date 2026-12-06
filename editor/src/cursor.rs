@@ -89,6 +89,11 @@ impl Editor {
             self.start_editing_mode();
             self.cursor.hidden = false;
         } else {
+            if !self.cursor.hidden {
+                if let Some(col) = self.collab.as_mut() {
+                    col.hide_cursor();
+                }
+            }
             self.cursor.hidden = true;
         }
     }
@@ -106,12 +111,29 @@ impl Editor {
 
     // ---- movement ----
 
+    /// The canvas was redrawn: keep the text cursor inside it and refresh it (this also tells
+    /// other users where the cursor is, twice, exactly as the legacy editor does).
+    pub fn new_render(&mut self) {
+        let x = self.cursor.x.min(self.doc.columns as i64 - 1);
+        let y = self.cursor.y.min(self.doc.rows as i64 - 1);
+        self.move_to(x, y);
+        self.move_to(self.cursor.x, self.cursor.y);
+    }
+
     pub fn move_to(&mut self, x: i64, y: i64) {
         self.cursor.x = x;
         self.cursor.y = y;
         if self.cursor.mode == CursorMode::Selection {
             self.cursor.selection.dx = x;
             self.cursor.selection.dy = y;
+        }
+        let mode = self.cursor.mode;
+        if let Some(col) = self.collab.as_mut() {
+            match mode {
+                CursorMode::Editing => col.cursor(x, y),
+                CursorMode::Selection => col.selection(x, y),
+                CursorMode::Operation => col.operation(x, y),
+            }
         }
     }
 
@@ -244,6 +266,8 @@ impl Editor {
             self.cursor.y = self.cursor.selection.sy;
         }
         self.cursor.mode = CursorMode::Editing;
+        // Refreshing the cursor's size also reports its position to other users.
+        self.move_to(self.cursor.x, self.cursor.y);
     }
 
     pub fn deselect(&mut self) {
@@ -269,6 +293,9 @@ impl Editor {
         let mut clip = self.get_clip(sx, sy, dx, dy);
         clip.is_move = is_move;
         self.set_operation_mode(clip);
+        if let Some(col) = self.collab.as_mut() {
+            col.operation(sx, sy);
+        }
         if is_move {
             self.erase(sx, sy, dx, dy);
         }
@@ -321,54 +348,30 @@ impl Editor {
     }
 
     pub fn op_rotate(&mut self) {
-        self.op_cells(|op| {
-            let (new_columns, new_rows) = (op.rows, op.columns);
-            let mut out = Vec::with_capacity(op.data.len());
-            for y in 0..new_rows {
-                for x in 0..new_columns {
-                    let mut b = op.data[(new_columns - 1 - x) * op.columns + y];
-                    if let Some(b) = b.as_mut() {
-                        b.code = rotate_code(b.code);
-                    }
-                    out.push(b);
-                }
+        self.op_cells(rotate_clip);
+        if self.cursor.operation.is_some() {
+            if let Some(col) = self.collab.as_mut() {
+                col.rotate();
             }
-            op.data = out;
-            op.columns = new_columns;
-            op.rows = new_rows;
-        });
+        }
     }
 
     pub fn op_flip_x(&mut self) {
-        self.op_cells(|op| {
-            let mut out = op.data.clone();
-            for y in 0..op.rows {
-                for x in 0..op.columns {
-                    let mut b = op.data[y * op.columns + x];
-                    if let Some(b) = b.as_mut() {
-                        b.code = flip_code_x(b.code);
-                    }
-                    out[y * op.columns + op.columns - 1 - x] = b;
-                }
+        self.op_cells(flip_clip_x);
+        if self.cursor.operation.is_some() {
+            if let Some(col) = self.collab.as_mut() {
+                col.flip_x();
             }
-            op.data = out;
-        });
+        }
     }
 
     pub fn op_flip_y(&mut self) {
-        self.op_cells(|op| {
-            let mut out = op.data.clone();
-            for y in 0..op.rows {
-                for x in 0..op.columns {
-                    let mut b = op.data[y * op.columns + x];
-                    if let Some(b) = b.as_mut() {
-                        b.code = flip_code_y(b.code);
-                    }
-                    out[(op.rows - 1 - y) * op.columns + x] = b;
-                }
+        self.op_cells(flip_clip_y);
+        if self.cursor.operation.is_some() {
+            if let Some(col) = self.collab.as_mut() {
+                col.flip_y();
             }
-            op.data = out;
-        });
+        }
     }
 
     /// Centre the carried block horizontally.
@@ -471,6 +474,9 @@ impl Editor {
     }
 
     pub fn paste_as_selection(&mut self, clip: Clip) {
+        if let Some(col) = self.collab.as_mut() {
+            col.paste_as_selection(&clip);
+        }
         self.set_operation_mode(clip);
     }
 
@@ -835,4 +841,50 @@ fn merge_clips(under: &Clip, over: &Clip) -> Clip {
         underneath: false,
         is_move: false,
     }
+}
+
+/// Turn a block a quarter turn clockwise, rotating the characters that have a rotated form.
+pub fn rotate_clip(op: &mut Clip) {
+    let (new_columns, new_rows) = (op.rows, op.columns);
+    let mut out = Vec::with_capacity(op.data.len());
+    for y in 0..new_rows {
+        for x in 0..new_columns {
+            let mut b = op.data[(new_columns - 1 - x) * op.columns + y];
+            if let Some(b) = b.as_mut() {
+                b.code = rotate_code(b.code);
+            }
+            out.push(b);
+        }
+    }
+    op.data = out;
+    op.columns = new_columns;
+    op.rows = new_rows;
+}
+
+pub fn flip_clip_x(op: &mut Clip) {
+    let mut out = op.data.clone();
+    for y in 0..op.rows {
+        for x in 0..op.columns {
+            let mut b = op.data[y * op.columns + x];
+            if let Some(b) = b.as_mut() {
+                b.code = flip_code_x(b.code);
+            }
+            out[y * op.columns + op.columns - 1 - x] = b;
+        }
+    }
+    op.data = out;
+}
+
+pub fn flip_clip_y(op: &mut Clip) {
+    let mut out = op.data.clone();
+    for y in 0..op.rows {
+        for x in 0..op.columns {
+            let mut b = op.data[y * op.columns + x];
+            if let Some(b) = b.as_mut() {
+                b.code = flip_code_y(b.code);
+            }
+            out[(op.rows - 1 - y) * op.columns + x] = b;
+        }
+    }
+    op.data = out;
 }

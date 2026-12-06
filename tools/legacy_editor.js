@@ -31,6 +31,31 @@ function load(root) {
     const dom_state = {left: 0, top: 0};
     const listeners = {};
     const sender_handlers = {};
+    // Collaboration: a fake WebSocket, a recorder in place of the chat panel, and a virtual clock
+    // (timers only fire when the test advances it).
+    const chat_log = [];
+    const chat = new Proxy({}, {get: (t, k) => (k === "then" ? undefined : (...args) => { if (!["on", "removeAllListeners"].includes(k)) chat_log.push(["chat." + k, ...args]); })});
+    const ws = {instances: [], sent: []};
+    global.WebSocket = class {
+        constructor(url) { this.url = url; this.listeners = {}; ws.instances.push(this); }
+        addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+        send(text) { ws.sent.push(text); }
+    };
+    const clock = {now: 1000000, timers: [], next: 1};
+    global.setTimeout = (fn, ms) => { const id = clock.next++; clock.timers.push({id, at: clock.now + ms, fn}); return id; };
+    global.clearTimeout = (id) => { clock.timers = clock.timers.filter((t) => t.id !== id); };
+    Date.now = () => clock.now;
+    clock.advance = (ms) => {
+        const end = clock.now + ms;
+        for (;;) {
+            const due = clock.timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0];
+            if (!due) break;
+            clock.timers = clock.timers.filter((t) => t !== due);
+            clock.now = due.at;
+            due.fn();
+        }
+        clock.now = end;
+    };
     const {palette_256} = require(path.join(app, "libtextmode", "palette.js"));
     let docref;
     const palette = {
@@ -44,7 +69,7 @@ function load(root) {
         draw_colors() { return {fg: this.fg_value, bg: this.bg_value, fg_rgb: this.fg_rgb || undefined, bg_rgb: this.bg_rgb || undefined, fg_idx: this.fg_idx !== null ? this.fg_idx : undefined, bg_idx: this.bg_idx !== null ? this.bg_idx : undefined}; },
         // Copied from app/document/palette.js (the real module needs the DOM).
         toggle_fg(num) { if (this.fg == num || (this.fg >= 8 && this.fg != num + 8)) this.fg = num + 8; else this.fg = num; },
-        toggle_bg(num) { if (this.bg == num || (this.bg >= 8 && this.bg != num + 8)) this.bg = num + 8; else this.bg = num; },
+        toggle_bg(num) { if (this.bg == num || (this.bg >= 8 && this.bg != num + 8)) { this.bg = num + 8; } else { this.bg = num; if (docref.connection) docref.connection.set_bg(this.bg); } },
         select_attribute() {},
     };
     const clip_state = {copied: null, paste: null};
@@ -56,8 +81,8 @@ function load(root) {
     const toolbar = {on() {}, show_font() {}, show_select() {}, show_brush() {}, show_sample() {}, set_sample() {}, change_custom_brush(num) { if (this.mode != this.modes.CUSTOM_BLOCK) this.mode = this.modes.CUSTOM_BLOCK; this.custom_block_index = this.fkeys[this.fkey_index][num]; }, fkeys: [[]], fkey_index: 0, f_key(n) { return this.fkeys[this.fkey_index][n]; }, brush_size: 1, custom_block_index: 176, mode: 0, modes: {HALF_BLOCK: 0, CUSTOM_BLOCK: 1, SHADING_BLOCK: 2, REPLACE_COLOR: 3, BLINK: 4, COLORIZE: 5}, colorize_fg: true, colorize_bg: true};
     const stubs = {
         electron: ghost(),
-        "../senders": {on(name, fn) { if (name === "use_shift") sender_handlers.use_shift = fn; }, send() {}, send_sync() {}, msg_box() { return 0; }},
-        "./ui/chat": ghost(),
+        "../senders": {on(name, fn) { sender_handlers[name] = fn; }, send() {}, send_sync() {}, msg_box() { return 0; }},
+        "./ui/chat": chat,
         "../ui/ui": {toolbar, tools, statusbar: ghost(), zoom_in() {}, zoom_out() {}, actual_size() {}, get_canvas_zoom: () => ui_state.zoom},
         "./clipboard": clipboard,
         "../palette": palette,
@@ -98,7 +123,7 @@ function load(root) {
     Module._load = original;
     // Rendering (fonts, canvases) is irrelevant to the cell edits under test.
     doc.ready = () => {};
-    return {doc, brushes, toolbar, L, tools, mouse, palette, cursor, keyboard, clip_state, ui_state, dom_state, listeners, fontmod, sender_handlers};
+    return {doc, brushes, toolbar, L, tools, mouse, palette, cursor, keyboard, clip_state, ui_state, dom_state, listeners, fontmod, sender_handlers, chat_log, ws, clock};
 }
 
 module.exports = {load};

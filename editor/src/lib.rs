@@ -8,6 +8,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod brushes;
+mod collab;
 mod cursor;
 mod fonttool;
 mod halfblock;
@@ -18,6 +19,7 @@ mod ops;
 pub mod tools;
 mod undo;
 
+pub use collab::{block_from_value, block_to_value, Collab, Note, RemoteCursor, User};
 pub use cursor::{Cursor, CursorMode, LineCommand, MoveKey, ScrollDir, Selection, Tool};
 pub use fonttool::FontTool;
 pub use keyboard::KeyEvent;
@@ -89,8 +91,12 @@ pub struct Editor {
     pub clipboard: Option<Clip>,
     pub mouse: Mouse,
     pub font_tool: FontTool,
+    /// The collaboration session, when connected to a server.
+    pub collab: Option<Collab>,
     /// The frame being edited when the document is an animation.
     pub current_frame: usize,
+    pub(crate) pending_renders: usize,
+    pub(crate) local_notes: Vec<Note>,
     pub view: View,
     pub(crate) previous_tool: Option<Tool>,
     pub(crate) shape_clear: bool,
@@ -130,7 +136,10 @@ impl Editor {
             clipboard: None,
             mouse: Mouse::default(),
             font_tool: FontTool::default(),
+            collab: None,
             current_frame: 0,
+            pending_renders: 0,
+            local_notes: Vec::new(),
             view: View::default(),
             previous_tool: None,
             shape_clear: false,
@@ -337,6 +346,10 @@ impl Editor {
     fn queue(&mut self, x: usize, y: usize, block: Block) {
         if self.collaborating {
             self.outbox.push((x, y, block));
+        }
+        let frame = self.current_frame;
+        if let Some(c) = self.collab.as_mut() {
+            c.draw(x, y, &block, frame);
         }
     }
 
