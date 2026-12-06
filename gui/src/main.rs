@@ -2,7 +2,9 @@
 //! the legacy JavaScript); this file only turns egui input into editor calls and draws the result.
 //! Layout, sizes and colours follow `app/css/document.css` and `global.css`.
 
+mod fontpicker;
 mod input;
+mod prefs;
 
 use eframe::egui::{
     self, Align, Color32, ColorImage, FontData, FontDefinitions, FontFamily, FontId, Layout, Pos2,
@@ -56,7 +58,7 @@ const DEFAULT_FKEYS: [[u8; 12]; 20] = [
 
 /// Sidebar buttons: the tool, an optional second tool for the right half of the button (the
 /// rectangle and ellipse icons show outline on the left and filled on the right), and the tooltip.
-const TOOLS: [(Tool, Option<Tool>, &str); 8] = [
+const TOOLS: [(Tool, Option<Tool>, &str); 9] = [
     (Tool::Select, None, "Selection"),
     (Tool::Brush, None, "Freehand"),
     (Tool::Shifter, None, "Character brush"),
@@ -73,6 +75,7 @@ const TOOLS: [(Tool, Option<Tool>, &str); 8] = [
     ),
     (Tool::Fill, None, "Fill"),
     (Tool::Sample, None, "Sample"),
+    (Tool::Font, None, "Text / TDF font"),
 ];
 
 const MODES: [(Mode, &str); 6] = [
@@ -109,6 +112,9 @@ struct App {
     icons: Vec<(Tool, TextureHandle)>,
     /// The split icons shown while neither of their tools is active, keyed by the outline tool.
     split_icons: Vec<(Tool, TextureHandle)>,
+    picker: fontpicker::FontPicker,
+    sample_tex: TextureHandle,
+    prefs: prefs::Prefs,
     palette: [Color32; 16],
     hash: u64,
     zoom: f32,
@@ -127,7 +133,7 @@ struct App {
     pending_scroll: Option<Vec2>,
 }
 
-fn color_image(img: &png::Image) -> ColorImage {
+pub(crate) fn color_image(img: &png::Image) -> ColorImage {
     ColorImage::from_rgba_unmultiplied([img.width, img.height], &img.rgba)
 }
 
@@ -283,7 +289,11 @@ impl App {
         .into_iter()
         .map(|(t, b)| (t, load_icon(ctx, "icon", b)))
         .collect();
+        let prefs = prefs::Prefs::load();
         App {
+            picker: fontpicker::FontPicker::new(&prefs.tdf_dir),
+            sample_tex: tex("sample"),
+            prefs,
             ed,
             font,
             canvas: tex("canvas"),
@@ -608,6 +618,18 @@ impl App {
                     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                     Color32::WHITE,
                 );
+            } else {
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "Aa",
+                    FontId::proportional(17.0),
+                    if self.ed.tool == Some(tool) {
+                        Color32::WHITE
+                    } else {
+                        TEXT
+                    },
+                );
             }
             let right_half = resp
                 .interact_pointer_pos()
@@ -621,8 +643,82 @@ impl App {
         }
     }
 
+    fn block_color(&self, b: &Block, fg: bool) -> Color32 {
+        let (rgb, idx, plain) = if fg {
+            (b.fg_rgb, b.fg_idx, b.fg)
+        } else {
+            (b.bg_rgb, b.bg_idx, b.bg)
+        };
+        if let Some(c) = rgb {
+            Color32::from_rgb(c.r, c.g, c.b)
+        } else if let Some(i) = idx {
+            let c = libtextmode::palette::palette_256()[(i as usize).min(255)];
+            Color32::from_rgb(c.r, c.g, c.b)
+        } else {
+            self.palette[usize::from(plain) & 15]
+        }
+    }
+
+    /// While the Sample tool is active the toolbar shows what is under the pointer.
+    fn sample_bar(&mut self, ui: &mut egui::Ui) {
+        let b = self
+            .ed
+            .at(self.ed.mouse.x, self.ed.mouse.y)
+            .unwrap_or(BLANK);
+        let mut d = Document::new(1, 1);
+        d.palette = self.ed.doc.palette;
+        d.data[0] = b;
+        let img = render::render(&d, &self.font, self.render_mode());
+        self.sample_tex
+            .set(color_image(&img), TextureOptions::NEAREST);
+        let (fg, bg) = (self.block_color(&b, true), self.block_color(&b, false));
+        ui.horizontal_centered(|ui| {
+            ui.add_space(12.0);
+            let (w, h) = (self.font.width as f32 * 2.0, self.font.height as f32 * 2.0);
+            ui.image((self.sample_tex.id(), Vec2::new(w, h)));
+            ui.add_space(12.0);
+            for c in [fg, bg] {
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
+                ui.painter().rect_filled(r, 0.0, c);
+                ui.painter().rect_stroke(
+                    r,
+                    0.0,
+                    Stroke::new(1.0, Color32::from_white_alpha(60)),
+                    egui::StrokeKind::Outside,
+                );
+            }
+            ui.add_space(12.0);
+            ui.label(
+                RichText::new(format!("Code {}   Fg {}   Bg {}", b.code, b.fg, b.bg))
+                    .color(TEXT_DIM),
+            );
+        });
+    }
+
+    /// While the Font tool is active the toolbar names the current TDF font.
+    fn font_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_centered(|ui| {
+            ui.add_space(12.0);
+            let name = self
+                .picker
+                .current_name()
+                .unwrap_or("No font selected")
+                .to_string();
+            ui.label(RichText::new(name).size(14.0));
+            ui.add_space(12.0);
+            if ui.button("Change font…").clicked() {
+                self.picker.open = true;
+            }
+        });
+    }
+
     /// Mode selector, brush size and the F-key strip with its character-set switcher.
     fn fkey_bar(&mut self, ui: &mut egui::Ui) {
+        match self.ed.tool {
+            Some(Tool::Sample) => return self.sample_bar(ui),
+            Some(Tool::Font) => return self.font_bar(ui),
+            _ => {}
+        }
         ui.painter().rect_filled(ui.max_rect(), 0.0, DARK_MID);
         ui.horizontal_centered(|ui| {
             ui.add_space(8.0);
@@ -868,7 +964,7 @@ impl App {
             let pointer_in_view = ui
                 .input(|i| i.pointer.latest_pos())
                 .is_some_and(|p| drawable.contains(p));
-            let over = pointer_in_view && self.dialog_is_none();
+            let over = pointer_in_view && self.dialog_is_none() && !self.picker.open;
             let outcome = self.input.pointer(ui.ctx(), &mut self.ed, over);
             match outcome {
                 Some(PointerOutcome::ActualSize) => self.zoom = 1.0,
@@ -1164,6 +1260,14 @@ impl eframe::App for App {
                     .show(ui, |ui| self.fkey_bar(ui));
                 self.canvas_area(ui);
             });
+        if let Some(dir) = self.picker.show(&ctx, &mut self.ed) {
+            self.prefs.tdf_dir = dir;
+            self.prefs.save();
+        }
+        if self.ed.tool == Some(Tool::Font) {
+            let c = self.ed.colors;
+            self.ed.set_font_colors(c.fg, c.bg, c.fg_rgb, c.bg_rgb);
+        }
         self.dialogs(&ctx);
         if self.session.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
