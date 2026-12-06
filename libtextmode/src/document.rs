@@ -18,7 +18,7 @@ pub struct Block {
     pub bg_idx: Option<u32>,
 }
 
-pub(crate) const BLANK: Block = Block {
+pub const BLANK: Block = Block {
     code: 32,
     fg: 7,
     bg: 0,

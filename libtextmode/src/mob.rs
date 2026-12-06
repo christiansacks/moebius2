@@ -221,12 +221,17 @@ fn effective_layers(doc: &Document) -> Vec<Layer> {
     vec![bg]
 }
 
-pub fn encode(doc: &Document) -> Vec<u8> {
+/// The document palette as the 16-entry JSON array the legacy files and protocol use.
+pub fn palette_value(doc: &Document) -> Value {
     let table: &[Rgb] = match (&doc.custom_palette, doc.palette) {
         (Some(p), _) => p,
         (None, PaletteKind::C64) => &C64,
         (None, PaletteKind::Ega) => &EGA,
     };
+    Value::Arr(table.iter().map(|c| rgb_value(*c)).collect())
+}
+
+pub fn encode(doc: &Document) -> Vec<u8> {
     let mut payload = vec![
         ("columns".to_string(), n(doc.columns as f64)),
         ("rows".into(), n(doc.rows as f64)),
@@ -242,10 +247,7 @@ pub fn encode(doc: &Document) -> Vec<u8> {
             "extended_colors".into(),
             Value::Bool(doc.extended_colors.unwrap_or(false)),
         ),
-        (
-            "palette".into(),
-            Value::Arr(table.iter().map(|c| rgb_value(*c)).collect()),
-        ),
+        ("palette".into(), palette_value(doc)),
         (
             "layers".into(),
             Value::Arr(effective_layers(doc).iter().map(layer_value).collect()),

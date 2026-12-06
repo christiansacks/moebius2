@@ -1,0 +1,17 @@
+[package]
+name = "moebius2-server"
+description = "Collaboration server compatible with the Moebius protocol, written with the standard library only"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "moebius2_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "moebius2-server"
+path = "src/main.rs"
+
+[dependencies]
+libtextmode = { path = "../libtextmode" }

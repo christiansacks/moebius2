@@ -1,0 +1,1663 @@
+{
+ "name": "basic_ans",
+ "file_name": "basic.ans",
+ "has_initial": false,
+ "pass": "",
+ "columns": 20,
+ "rows": 6,
+ "steps": [
+  {
+   "connect": 0
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 0,
+    "data": {
+     "nick": "alice",
+     "group": "grp"
+    }
+   }
+  },
+  {
+   "connect": 1
+  },
+  {
+   "client": 1,
+   "send": {
+    "type": 0,
+    "data": {
+     "nick": "bob",
+     "group": ""
+    }
+   }
+  },
+  {
+   "connect": 2
+  },
+  {
+   "client": 2,
+   "send": {
+    "type": 0,
+    "data": {}
+   }
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 9,
+    "data": {
+     "x": 3,
+     "y": 2,
+     "block": {
+      "code": 65,
+      "fg": 4,
+      "bg": 1
+     }
+    }
+   }
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 9,
+    "data": {
+     "x": 4,
+     "y": 2,
+     "block": {
+      "code": 66,
+      "fg": 7,
+      "bg": 0,
+      "fg_rgb": {
+       "r": 10,
+       "g": 20,
+       "b": 30
+      },
+      "fg_idx": 99
+     }
+    }
+   }
+  },
+  {
+   "client": 1,
+   "send": {
+    "type": 9,
+    "data": {
+     "x": 100,
+     "y": 2,
+     "block": {
+      "code": 67,
+      "fg": 1,
+      "bg": 1
+     }
+    }
+   }
+  },
+  {
+   "client": 1,
+   "send": {
+    "type": 9,
+    "data": {
+     "x": 19,
+     "y": 5,
+     "block": {
+      "code": 219,
+      "fg": 15,
+      "bg": 8,
+      "bg_rgb": {
+       "r": 1,
+       "g": 2,
+       "b": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "client": 1,
+   "send": {
+    "type": 10,
+    "data": {
+     "id": 1,
+     "nick": "bob",
+     "group": "",
+     "text": "hello there"
+    }
+   }
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 10,
+    "data": {
+     "id": 0,
+     "nick": "alice2",
+     "group": "g2",
+     "text": "renamed"
+    }
+   }
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 11,
+    "data": {
+     "id": 0,
+     "status": 1
+    }
+   }
+  },
+  {
+   "client": 1,
+   "send": {
+    "type": 11,
+    "data": {
+     "id": 1,
+     "status": 2
+    }
+   }
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 12,
+    "data": {
+     "title": "T",
+     "author": "A",
+     "group": "G",
+     "comments": "line1\nline2"
+    }
+   }
+  },
+  {
+   "client": 1,
+   "send": {
+    "type": 13,
+    "data": {
+     "value": true
+    }
+   }
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 14,
+    "data": {
+     "value": true
+    }
+   }
+  },
+  {
+   "client": 1,
+   "send": {
+    "type": 15,
+    "data": {
+     "font_name": "IBM EGA"
+    }
+   }
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 4,
+    "data": {
+     "id": 0,
+     "x": 1,
+     "y": 2
+    }
+   }
+  },
+  {
+   "client": 1,
+   "send": {
+    "type": 5,
+    "data": {
+     "id": 1,
+     "x": 1,
+     "y": 1
+    }
+   }
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 7,
+    "data": {
+     "id": 0,
+     "x": 0,
+     "y": 0,
+     "columns": 2,
+     "rows": 1,
+     "blocks": []
+    }
+   }
+  },
+  {
+   "client": 1,
+   "send": {
+    "type": 18,
+    "data": {
+     "id": 1
+    }
+   }
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 99,
+    "data": {
+     "anything": [
+      1,
+      2,
+      3
+     ]
+    }
+   }
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 16,
+    "data": {
+     "columns": 30,
+     "rows": 8
+    }
+   }
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 9,
+    "data": {
+     "x": 25,
+     "y": 7,
+     "block": {
+      "code": 90,
+      "fg": 12,
+      "bg": 3
+     }
+    }
+   }
+  },
+  {
+   "client": 2,
+   "send": {
+    "type": 9,
+    "data": {
+     "x": 0,
+     "y": 0,
+     "block": {
+      "code": 71,
+      "fg": 2,
+      "bg": 0
+     }
+    }
+   }
+  },
+  {
+   "connect": 3
+  },
+  {
+   "client": 3,
+   "send": {
+    "type": 0,
+    "data": {
+     "nick": "carol",
+     "group": "late"
+    }
+   }
+  },
+  {
+   "client": 3,
+   "send": {
+    "type": 10,
+    "data": {
+     "id": 3,
+     "nick": "carol",
+     "group": "late",
+     "text": "i am late"
+    }
+   }
+  },
+  {
+   "client": 1,
+   "send": {
+    "type": 21,
+    "data": {
+     "value": 1
+    }
+   }
+  },
+  {
+   "close": 1
+  },
+  {
+   "client": 0,
+   "send": {
+    "type": 16,
+    "data": {
+     "columns": 10,
+     "rows": 4
+    }
+   }
+  },
+  {
+   "connect": 4
+  },
+  {
+   "client": 4,
+   "send": {
+    "type": 0,
+    "data": {
+     "nick": "dave",
+     "group": "d"
+    }
+   }
+  },
+  {
+   "close": 0
+  },
+  {
+   "client": 3,
+   "send": {
+    "type": 10,
+    "data": {
+     "id": 3,
+     "nick": "carol",
+     "group": "late",
+     "text": "alone"
+    }
+   }
+  }
+ ],
+ "expected": {
+  "0": [
+   {
+    "type": 0,
+    "data": {
+     "id": 0,
+     "doc": {
+      "columns": 20,
+      "rows": 6,
+      "title": "",
+      "author": "",
+      "group": "",
+      "date": "20261206",
+      "palette": [
+       {
+        "r": 0,
+        "g": 0,
+        "b": 0
+       },
+       {
+        "r": 0,
+        "g": 0,
+        "b": 42
+       },
+       {
+        "r": 0,
+        "g": 42,
+        "b": 0
+       },
+       {
+        "r": 0,
+        "g": 42,
+        "b": 42
+       },
+       {
+        "r": 42,
+        "g": 0,
+        "b": 0
+       },
+       {
+        "r": 42,
+        "g": 0,
+        "b": 42
+       },
+       {
+        "r": 42,
+        "g": 21,
+        "b": 0
+       },
+       {
+        "r": 42,
+        "g": 42,
+        "b": 42
+       },
+       {
+        "r": 21,
+        "g": 21,
+        "b": 21
+       },
+       {
+        "r": 21,
+        "g": 21,
+        "b": 63
+       },
+       {
+        "r": 21,
+        "g": 63,
+        "b": 21
+       },
+       {
+        "r": 21,
+        "g": 63,
+        "b": 63
+       },
+       {
+        "r": 63,
+        "g": 21,
+        "b": 21
+       },
+       {
+        "r": 63,
+        "g": 21,
+        "b": 63
+       },
+       {
+        "r": 63,
+        "g": 63,
+        "b": 21
+       },
+       {
+        "r": 63,
+        "g": 63,
+        "b": 63
+       }
+      ],
+      "font_name": "IBM VGA",
+      "ice_colors": false,
+      "extended_colors": false,
+      "use_9px_font": false,
+      "comments": "",
+      "compressed_data": {
+       "code": [
+        [
+         32,
+         119
+        ]
+       ],
+       "fg": [
+        [
+         7,
+         119
+        ]
+       ],
+       "bg": [
+        [
+         0,
+         119
+        ]
+       ],
+       "ext": []
+      }
+     },
+     "users": [],
+     "chat_history": [],
+     "status": 0
+    }
+   },
+   {
+    "type": 2,
+    "data": {
+     "id": 1,
+     "nick": "bob",
+     "group": "",
+     "status": 0
+    }
+   },
+   {
+    "type": 2,
+    "data": {
+     "id": 2,
+     "status": 3
+    }
+   },
+   {
+    "type": 9,
+    "data": {
+     "x": 19,
+     "y": 5,
+     "block": {
+      "code": 219,
+      "fg": 15,
+      "bg": 8,
+      "bg_rgb": {
+       "r": 1,
+       "g": 2,
+       "b": 3
+      }
+     }
+    }
+   },
+   {
+    "type": 10,
+    "data": {
+     "id": 1,
+     "nick": "bob",
+     "group": "",
+     "text": "hello there"
+    }
+   },
+   {
+    "type": 11,
+    "data": {
+     "id": 0,
+     "status": 1
+    }
+   },
+   {
+    "type": 11,
+    "data": {
+     "id": 1,
+     "status": 2
+    }
+   },
+   {
+    "type": 13,
+    "data": {
+     "value": true
+    }
+   },
+   {
+    "type": 15,
+    "data": {
+     "font_name": "IBM EGA"
+    }
+   },
+   {
+    "type": 5,
+    "data": {
+     "id": 1,
+     "x": 1,
+     "y": 1
+    }
+   },
+   {
+    "type": 18,
+    "data": {
+     "id": 1
+    }
+   },
+   {
+    "type": 9,
+    "data": {
+     "x": 0,
+     "y": 0,
+     "block": {
+      "code": 71,
+      "fg": 2,
+      "bg": 0
+     }
+    }
+   },
+   {
+    "type": 2,
+    "data": {
+     "id": 3,
+     "nick": "carol",
+     "group": "late",
+     "status": 0
+    }
+   },
+   {
+    "type": 10,
+    "data": {
+     "id": 3,
+     "nick": "carol",
+     "group": "late",
+     "text": "i am late"
+    }
+   },
+   {
+    "type": 3,
+    "data": {
+     "id": 1
+    }
+   },
+   {
+    "type": 2,
+    "data": {
+     "id": 4,
+     "nick": "dave",
+     "group": "d",
+     "status": 0
+    }
+   }
+  ],
+  "1": [
+   {
+    "type": 0,
+    "data": {
+     "id": 1,
+     "doc": {
+      "columns": 20,
+      "rows": 6,
+      "title": "",
+      "author": "",
+      "group": "",
+      "date": "20261206",
+      "palette": [
+       {
+        "r": 0,
+        "g": 0,
+        "b": 0
+       },
+       {
+        "r": 0,
+        "g": 0,
+        "b": 42
+       },
+       {
+        "r": 0,
+        "g": 42,
+        "b": 0
+       },
+       {
+        "r": 0,
+        "g": 42,
+        "b": 42
+       },
+       {
+        "r": 42,
+        "g": 0,
+        "b": 0
+       },
+       {
+        "r": 42,
+        "g": 0,
+        "b": 42
+       },
+       {
+        "r": 42,
+        "g": 21,
+        "b": 0
+       },
+       {
+        "r": 42,
+        "g": 42,
+        "b": 42
+       },
+       {
+        "r": 21,
+        "g": 21,
+        "b": 21
+       },
+       {
+        "r": 21,
+        "g": 21,
+        "b": 63
+       },
+       {
+        "r": 21,
+        "g": 63,
+        "b": 21
+       },
+       {
+        "r": 21,
+        "g": 63,
+        "b": 63
+       },
+       {
+        "r": 63,
+        "g": 21,
+        "b": 21
+       },
+       {
+        "r": 63,
+        "g": 21,
+        "b": 63
+       },
+       {
+        "r": 63,
+        "g": 63,
+        "b": 21
+       },
+       {
+        "r": 63,
+        "g": 63,
+        "b": 63
+       }
+      ],
+      "font_name": "IBM VGA",
+      "ice_colors": false,
+      "extended_colors": false,
+      "use_9px_font": false,
+      "comments": "",
+      "compressed_data": {
+       "code": [
+        [
+         32,
+         119
+        ]
+       ],
+       "fg": [
+        [
+         7,
+         119
+        ]
+       ],
+       "bg": [
+        [
+         0,
+         119
+        ]
+       ],
+       "ext": []
+      }
+     },
+     "users": [
+      {
+       "nick": "alice",
+       "group": "grp",
+       "id": 0,
+       "status": 0
+      }
+     ],
+     "chat_history": [],
+     "status": 0
+    }
+   },
+   {
+    "type": 2,
+    "data": {
+     "id": 2,
+     "status": 3
+    }
+   },
+   {
+    "type": 9,
+    "data": {
+     "x": 3,
+     "y": 2,
+     "block": {
+      "code": 65,
+      "fg": 4,
+      "bg": 1
+     }
+    }
+   },
+   {
+    "type": 9,
+    "data": {
+     "x": 4,
+     "y": 2,
+     "block": {
+      "code": 66,
+      "fg": 7,
+      "bg": 0,
+      "fg_rgb": {
+       "r": 10,
+       "g": 20,
+       "b": 30
+      },
+      "fg_idx": 99
+     }
+    }
+   },
+   {
+    "type": 10,
+    "data": {
+     "id": 0,
+     "nick": "alice2",
+     "group": "g2",
+     "text": "renamed"
+    }
+   },
+   {
+    "type": 11,
+    "data": {
+     "id": 0,
+     "status": 1
+    }
+   },
+   {
+    "type": 11,
+    "data": {
+     "id": 1,
+     "status": 2
+    }
+   },
+   {
+    "type": 12,
+    "data": {
+     "title": "T",
+     "author": "A",
+     "group": "G",
+     "comments": "line1\nline2"
+    }
+   },
+   {
+    "type": 14,
+    "data": {
+     "value": true
+    }
+   },
+   {
+    "type": 4,
+    "data": {
+     "id": 0,
+     "x": 1,
+     "y": 2
+    }
+   },
+   {
+    "type": 7,
+    "data": {
+     "id": 0,
+     "x": 0,
+     "y": 0,
+     "columns": 2,
+     "rows": 1,
+     "blocks": []
+    }
+   },
+   {
+    "type": 99,
+    "data": {
+     "anything": [
+      1,
+      2,
+      3
+     ]
+    }
+   },
+   {
+    "type": 16,
+    "data": {
+     "columns": 30,
+     "rows": 8
+    }
+   },
+   {
+    "type": 9,
+    "data": {
+     "x": 25,
+     "y": 7,
+     "block": {
+      "code": 90,
+      "fg": 12,
+      "bg": 3
+     }
+    }
+   },
+   {
+    "type": 9,
+    "data": {
+     "x": 0,
+     "y": 0,
+     "block": {
+      "code": 71,
+      "fg": 2,
+      "bg": 0
+     }
+    }
+   },
+   {
+    "type": 2,
+    "data": {
+     "id": 3,
+     "nick": "carol",
+     "group": "late",
+     "status": 0
+    }
+   },
+   {
+    "type": 10,
+    "data": {
+     "id": 3,
+     "nick": "carol",
+     "group": "late",
+     "text": "i am late"
+    }
+   }
+  ],
+  "2": [
+   {
+    "type": 0,
+    "data": {
+     "id": 2,
+     "doc": {
+      "columns": 20,
+      "rows": 6,
+      "title": "",
+      "author": "",
+      "group": "",
+      "date": "20261206",
+      "palette": [
+       {
+        "r": 0,
+        "g": 0,
+        "b": 0
+       },
+       {
+        "r": 0,
+        "g": 0,
+        "b": 42
+       },
+       {
+        "r": 0,
+        "g": 42,
+        "b": 0
+       },
+       {
+        "r": 0,
+        "g": 42,
+        "b": 42
+       },
+       {
+        "r": 42,
+        "g": 0,
+        "b": 0
+       },
+       {
+        "r": 42,
+        "g": 0,
+        "b": 42
+       },
+       {
+        "r": 42,
+        "g": 21,
+        "b": 0
+       },
+       {
+        "r": 42,
+        "g": 42,
+        "b": 42
+       },
+       {
+        "r": 21,
+        "g": 21,
+        "b": 21
+       },
+       {
+        "r": 21,
+        "g": 21,
+        "b": 63
+       },
+       {
+        "r": 21,
+        "g": 63,
+        "b": 21
+       },
+       {
+        "r": 21,
+        "g": 63,
+        "b": 63
+       },
+       {
+        "r": 63,
+        "g": 21,
+        "b": 21
+       },
+       {
+        "r": 63,
+        "g": 21,
+        "b": 63
+       },
+       {
+        "r": 63,
+        "g": 63,
+        "b": 21
+       },
+       {
+        "r": 63,
+        "g": 63,
+        "b": 63
+       }
+      ],
+      "font_name": "IBM VGA",
+      "ice_colors": false,
+      "extended_colors": false,
+      "use_9px_font": false,
+      "comments": "",
+      "compressed_data": {
+       "code": [
+        [
+         32,
+         119
+        ]
+       ],
+       "fg": [
+        [
+         7,
+         119
+        ]
+       ],
+       "bg": [
+        [
+         0,
+         119
+        ]
+       ],
+       "ext": []
+      }
+     }
+    }
+   },
+   {
+    "type": 9,
+    "data": {
+     "x": 3,
+     "y": 2,
+     "block": {
+      "code": 65,
+      "fg": 4,
+      "bg": 1
+     }
+    }
+   },
+   {
+    "type": 9,
+    "data": {
+     "x": 4,
+     "y": 2,
+     "block": {
+      "code": 66,
+      "fg": 7,
+      "bg": 0,
+      "fg_rgb": {
+       "r": 10,
+       "g": 20,
+       "b": 30
+      },
+      "fg_idx": 99
+     }
+    }
+   },
+   {
+    "type": 9,
+    "data": {
+     "x": 19,
+     "y": 5,
+     "block": {
+      "code": 219,
+      "fg": 15,
+      "bg": 8,
+      "bg_rgb": {
+       "r": 1,
+       "g": 2,
+       "b": 3
+      }
+     }
+    }
+   },
+   {
+    "type": 12,
+    "data": {
+     "title": "T",
+     "author": "A",
+     "group": "G",
+     "comments": "line1\nline2"
+    }
+   },
+   {
+    "type": 13,
+    "data": {
+     "value": true
+    }
+   },
+   {
+    "type": 14,
+    "data": {
+     "value": true
+    }
+   },
+   {
+    "type": 15,
+    "data": {
+     "font_name": "IBM EGA"
+    }
+   },
+   {
+    "type": 16,
+    "data": {
+     "columns": 30,
+     "rows": 8
+    }
+   },
+   {
+    "type": 9,
+    "data": {
+     "x": 25,
+     "y": 7,
+     "block": {
+      "code": 90,
+      "fg": 12,
+      "bg": 3
+     }
+    }
+   },
+   {
+    "type": 16,
+    "data": {
+     "columns": 10,
+     "rows": 4
+    }
+   }
+  ],
+  "3": [
+   {
+    "type": 0,
+    "data": {
+     "id": 3,
+     "doc": {
+      "columns": 30,
+      "rows": 8,
+      "title": "T",
+      "author": "A",
+      "group": "G",
+      "date": "20261206",
+      "palette": [
+       {
+        "r": 0,
+        "g": 0,
+        "b": 0
+       },
+       {
+        "r": 0,
+        "g": 0,
+        "b": 42
+       },
+       {
+        "r": 0,
+        "g": 42,
+        "b": 0
+       },
+       {
+        "r": 0,
+        "g": 42,
+        "b": 42
+       },
+       {
+        "r": 42,
+        "g": 0,
+        "b": 0
+       },
+       {
+        "r": 42,
+        "g": 0,
+        "b": 42
+       },
+       {
+        "r": 42,
+        "g": 21,
+        "b": 0
+       },
+       {
+        "r": 42,
+        "g": 42,
+        "b": 42
+       },
+       {
+        "r": 21,
+        "g": 21,
+        "b": 21
+       },
+       {
+        "r": 21,
+        "g": 21,
+        "b": 63
+       },
+       {
+        "r": 21,
+        "g": 63,
+        "b": 21
+       },
+       {
+        "r": 21,
+        "g": 63,
+        "b": 63
+       },
+       {
+        "r": 63,
+        "g": 21,
+        "b": 21
+       },
+       {
+        "r": 63,
+        "g": 21,
+        "b": 63
+       },
+       {
+        "r": 63,
+        "g": 63,
+        "b": 21
+       },
+       {
+        "r": 63,
+        "g": 63,
+        "b": 63
+       }
+      ],
+      "font_name": "IBM EGA",
+      "ice_colors": true,
+      "extended_colors": true,
+      "use_9px_font": true,
+      "comments": "line1\nline2",
+      "compressed_data": {
+       "code": [
+        [
+         71,
+         0
+        ],
+        [
+         32,
+         61
+        ],
+        [
+         65,
+         0
+        ],
+        [
+         66,
+         0
+        ],
+        [
+         32,
+         103
+        ],
+        [
+         219,
+         0
+        ],
+        [
+         32,
+         64
+        ],
+        [
+         90,
+         0
+        ],
+        [
+         32,
+         3
+        ]
+       ],
+       "fg": [
+        [
+         2,
+         0
+        ],
+        [
+         7,
+         61
+        ],
+        [
+         4,
+         0
+        ],
+        [
+         7,
+         104
+        ],
+        [
+         15,
+         0
+        ],
+        [
+         7,
+         64
+        ],
+        [
+         12,
+         0
+        ],
+        [
+         7,
+         3
+        ]
+       ],
+       "bg": [
+        [
+         0,
+         62
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         0,
+         104
+        ],
+        [
+         8,
+         0
+        ],
+        [
+         0,
+         64
+        ],
+        [
+         3,
+         0
+        ],
+        [
+         0,
+         3
+        ]
+       ],
+       "ext": [
+        [
+         64,
+         {
+          "r": 10,
+          "g": 20,
+          "b": 30
+         },
+         null,
+         99,
+         null
+        ],
+        [
+         169,
+         null,
+         {
+          "r": 1,
+          "g": 2,
+          "b": 3
+         },
+         null,
+         null
+        ]
+       ]
+      }
+     },
+     "users": [
+      {
+       "nick": "alice2",
+       "group": "g2",
+       "id": 0,
+       "status": 1
+      },
+      {
+       "nick": "bob",
+       "group": "",
+       "id": 1,
+       "status": 2
+      },
+      {
+       "id": 2,
+       "status": 3
+      }
+     ],
+     "chat_history": [
+      {
+       "id": 1,
+       "nick": "bob",
+       "group": "",
+       "text": "hello there",
+       "time": 1796551964440
+      },
+      {
+       "id": 0,
+       "nick": "alice2",
+       "group": "g2",
+       "text": "renamed",
+       "time": 1796551964511
+      }
+     ],
+     "status": 0
+    }
+   },
+   {
+    "type": 3,
+    "data": {
+     "id": 1
+    }
+   },
+   {
+    "type": 16,
+    "data": {
+     "columns": 10,
+     "rows": 4
+    }
+   },
+   {
+    "type": 2,
+    "data": {
+     "id": 4,
+     "nick": "dave",
+     "group": "d",
+     "status": 0
+    }
+   },
+   {
+    "type": 3,
+    "data": {
+     "id": 0
+    }
+   }
+  ],
+  "4": [
+   {
+    "type": 0,
+    "data": {
+     "id": 4,
+     "doc": {
+      "columns": 10,
+      "rows": 4,
+      "title": "T",
+      "author": "A",
+      "group": "G",
+      "date": "20261206",
+      "palette": [
+       {
+        "r": 0,
+        "g": 0,
+        "b": 0
+       },
+       {
+        "r": 0,
+        "g": 0,
+        "b": 42
+       },
+       {
+        "r": 0,
+        "g": 42,
+        "b": 0
+       },
+       {
+        "r": 0,
+        "g": 42,
+        "b": 42
+       },
+       {
+        "r": 42,
+        "g": 0,
+        "b": 0
+       },
+       {
+        "r": 42,
+        "g": 0,
+        "b": 42
+       },
+       {
+        "r": 42,
+        "g": 21,
+        "b": 0
+       },
+       {
+        "r": 42,
+        "g": 42,
+        "b": 42
+       },
+       {
+        "r": 21,
+        "g": 21,
+        "b": 21
+       },
+       {
+        "r": 21,
+        "g": 21,
+        "b": 63
+       },
+       {
+        "r": 21,
+        "g": 63,
+        "b": 21
+       },
+       {
+        "r": 21,
+        "g": 63,
+        "b": 63
+       },
+       {
+        "r": 63,
+        "g": 21,
+        "b": 21
+       },
+       {
+        "r": 63,
+        "g": 21,
+        "b": 63
+       },
+       {
+        "r": 63,
+        "g": 63,
+        "b": 21
+       },
+       {
+        "r": 63,
+        "g": 63,
+        "b": 63
+       }
+      ],
+      "font_name": "IBM EGA",
+      "ice_colors": true,
+      "extended_colors": true,
+      "use_9px_font": true,
+      "comments": "line1\nline2",
+      "compressed_data": {
+       "code": [
+        [
+         71,
+         0
+        ],
+        [
+         32,
+         21
+        ],
+        [
+         65,
+         0
+        ],
+        [
+         66,
+         0
+        ],
+        [
+         32,
+         14
+        ]
+       ],
+       "fg": [
+        [
+         2,
+         0
+        ],
+        [
+         7,
+         21
+        ],
+        [
+         4,
+         0
+        ],
+        [
+         7,
+         15
+        ]
+       ],
+       "bg": [
+        [
+         0,
+         22
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         0,
+         15
+        ]
+       ],
+       "ext": [
+        [
+         24,
+         {
+          "r": 10,
+          "g": 20,
+          "b": 30
+         },
+         null,
+         99,
+         null
+        ]
+       ]
+      }
+     },
+     "users": [
+      {
+       "nick": "alice2",
+       "group": "g2",
+       "id": 0,
+       "status": 1
+      },
+      {
+       "id": 2,
+       "status": 3
+      },
+      {
+       "nick": "carol",
+       "group": "late",
+       "id": 3,
+       "status": 0
+      }
+     ],
+     "chat_history": [
+      {
+       "id": 1,
+       "nick": "bob",
+       "group": "",
+       "text": "hello there",
+       "time": 1796551964440
+      },
+      {
+       "id": 0,
+       "nick": "alice2",
+       "group": "g2",
+       "text": "renamed",
+       "time": 1796551964511
+      },
+      {
+       "id": 3,
+       "nick": "carol",
+       "group": "late",
+       "text": "i am late",
+       "time": 1796551965707
+      }
+     ],
+     "status": 0
+    }
+   },
+   {
+    "type": 3,
+    "data": {
+     "id": 0
+    }
+   },
+   {
+    "type": 10,
+    "data": {
+     "id": 3,
+     "nick": "carol",
+     "group": "late",
+     "text": "alone"
+    }
+   }
+  ]
+ }
+}

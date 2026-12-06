@@ -12,3 +12,4 @@ libtextmode/fonts/** -text
 libtextmode/tests/fixtures/** -text
 libtextmode/tests/icy/** -text
 libtextmode/tests/anim/** -text
+server/tests/oracle/** -text

@@ -26,6 +26,7 @@ converter, a server and a WebAssembly build.
 | `png` APNG | `.apng` export: blink-off and blink-on frames, 300 ms each, looping (as the app's export); validated structurally and with ffprobe |
 | `moebius2-wasm` | WebAssembly build with a dependency-free C ABI (`m2_alloc`, `m2_convert`, `m2_info`, `m2_result_*`, `m2_error_*`; extensions as text, SAUCE date passed in because wasm has no clock). A CI job builds the real `.wasm` and runs it under node (`tools/wasm_smoke.js`) |
 | `web/` | Single-page browser demo (drop a file, see info and a rendered preview, save as any output format). CI uploads it with the wasm as the `browser-demo` artifact; serve that folder with any static server, e.g. `python3 -m http.server` |
+| `moebius2-server` | Collaboration server, std only (own SHA-1, WebSocket framing, HTTP head parser, signal handling). Wire-compatible with the legacy Node server: 4 scripted multi-client sessions recorded from it (101 messages plus the saved documents) replay identically against the Rust joint logic; 7 real-socket tests and a run against the `ws` client library (`tools/server_smoke.js`) cover the transport. See `docs/server-protocol.md`. Run `cargo run -p moebius2-server -- --file art.ans --server_port 8000` |
 | `.icy` writing | not planned: the legacy app has no writer either |
 
 ## Target platforms
@@ -88,6 +89,8 @@ node tools/gen_doc_oracle.js /path/to/moebius      # .mob files, layer blending,
 node tools/gen_tdf_oracle.js /path/to/moebius      # synthetic TheDraw fonts + index
 node tools/gen_icy_oracle.js /path/to/moebius      # IcyDraw files (v0, v1, zstd)
 node tools/gen_anim_oracle.js /path/to/moebius     # ansimation detection + streams
+node tools/gen_server_oracle.js /path/to/moebius   # scripted sessions against the legacy server
+node tools/server_smoke.js /path/to/moebius target/debug/moebius2-server   # ws client vs the Rust server
 python3 tools/gen_font_table.py /path/to/moebius   # built-in fonts + name lookup
 ```
 
@@ -105,3 +108,13 @@ cargo run -p moebius2-cli -- convert --utf8 art.ans art.txt   # UTF-8 text
 cargo run -p moebius2-cli -- convert --columns 132 wide.ans out.ans
 cargo run -p moebius2-cli -- info art.ans
 ```
+
+### Collaboration server: differences from the legacy server
+
+* Messages from a connection that has not joined are ignored (the legacy server let any socket edit the document).
+* `JOIN`, `LEAVE` and `REFUSED` are server-only; clients cannot forge them.
+* Bad JSON, wrong field types, out-of-range or negative coordinates, bogus ids and absurd canvas sizes are ignored instead of crashing the process. `CHAT` and `STATUS` act on the sender's own connection, not on a client-supplied id.
+* Frames over 16 MiB close the connection.
+* `FRAME_CLONE` is checked against the real canvas size and relayed in compressed form (the legacy server relayed the payload after expanding it in place). `SET_CANVAS_SIZE` also resizes animation frames and extra layers.
+* Changes are autosaved every 30 s as well as on shutdown and in the hourly backups; saves go through a temporary file.
+* Log timestamps are UTC. Discord webhooks and TLS are not supported (use a reverse proxy for TLS).

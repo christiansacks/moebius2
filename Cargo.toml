@@ -1,5 +1,5 @@
 [workspace]
-members = ["libtextmode", "cli", "wasm"]
+members = ["libtextmode", "cli", "wasm", "server"]
 resolver = "2"
 
 [workspace.package]
