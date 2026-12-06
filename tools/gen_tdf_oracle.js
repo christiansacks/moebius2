@@ -113,6 +113,9 @@ fs.writeFileSync(path.join(idx, "z_two.tdf"), files.multi);
 fs.writeFileSync(path.join(idx, "a_one.TDF"), files.colour);
 fs.writeFileSync(path.join(idx, "not_a_font.tdf"), files.bad_magic);
 fs.writeFileSync(path.join(idx, "readme.txt"), "hi");
+// git does not track empty folders; a non-font file keeps them in the repo
+fs.writeFileSync(path.join(idx, "Alpha", ".gitkeep"), "");
+fs.writeFileSync(path.join(idx, ".hidden", ".gitkeep"), "");
 fs.writeFileSync(path.join(idx, "m_outline.tdf"), files.outline);
 fs.writeFileSync(path.join(idx, "sub", "inner.tdf"), files.block);
 (async () => {
