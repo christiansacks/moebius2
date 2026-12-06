@@ -2,8 +2,10 @@
 //! the legacy JavaScript); this file only turns egui input into editor calls and draws the result.
 //! Layout, sizes and colours follow `app/css/document.css` and `global.css`.
 
+mod animation;
 mod fontpicker;
 mod input;
+mod layers;
 mod prefs;
 
 use eframe::egui::{
@@ -29,6 +31,7 @@ const SIDEBAR: f32 = 48.0;
 const TOOLBAR: f32 = 48.0;
 const STATUSBAR: f32 = 22.0;
 const PREVIEW: f32 = 300.0;
+const LAYERS_PANEL: f32 = 250.0;
 
 const SAMPLE: &[u8] = include_bytes!("../assets/sample.ans");
 
@@ -113,6 +116,8 @@ struct App {
     /// The split icons shown while neither of their tools is active, keyed by the outline tool.
     split_icons: Vec<(Tool, TextureHandle)>,
     picker: fontpicker::FontPicker,
+    layers: layers::LayersState,
+    anim: animation::AnimationState,
     sample_tex: TextureHandle,
     prefs: prefs::Prefs,
     palette: [Color32; 16],
@@ -292,6 +297,8 @@ impl App {
         let prefs = prefs::Prefs::load();
         App {
             picker: fontpicker::FontPicker::new(&prefs.tdf_dir),
+            layers: layers::LayersState::default(),
+            anim: animation::AnimationState::default(),
             sample_tex: tex("sample"),
             prefs,
             ed,
@@ -522,6 +529,51 @@ impl App {
                 }
                 if ui.button("Rotate").clicked() {
                     self.ed.op_rotate();
+                    ui.close();
+                }
+            });
+            ui.menu_button("Layer", |ui| {
+                let n = self.ed.layer_count();
+                let active = self.ed.active_layer as i64;
+                if ui.button("New Layer").clicked() {
+                    self.ed.ensure_layers();
+                    self.ed.add_layer(None);
+                    ui.close();
+                }
+                if ui.button("Duplicate Layer").clicked() {
+                    self.ed.duplicate_layer();
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(active > 0, egui::Button::new("Merge Down"))
+                    .clicked()
+                {
+                    self.ed.merge_layer_down(active);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(n > 1, egui::Button::new("Flatten All Layers"))
+                    .clicked()
+                {
+                    self.ed.merge_all_layers();
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(n > 1, egui::Button::new("Delete Layer"))
+                    .clicked()
+                {
+                    self.ed.delete_layer(active);
+                    ui.close();
+                }
+                ui.separator();
+                let mut anim = self.ed.doc.animation.is_some();
+                if ui.checkbox(&mut anim, "Animation Mode").changed() {
+                    if anim {
+                        self.ed.enable_animation_mode();
+                    } else {
+                        self.anim.stop();
+                        self.ed.disable_animation_mode();
+                    }
                     ui.close();
                 }
             });
@@ -781,7 +833,9 @@ impl App {
         let aspect = (self.ed.doc.rows * self.font.height) as f32
             / (self.ed.doc.columns.max(1) * self.font.width) as f32;
         let w = ui.available_width();
-        let h = (w * aspect).min(ui.available_height() - 10.0).max(40.0);
+        let h = (w * aspect)
+            .min(ui.available_height() - LAYERS_PANEL - 10.0)
+            .max(40.0);
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click_and_drag());
         ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
         let shown = Rect::from_min_size(rect.min, Vec2::new((h / aspect).min(w), h));
@@ -820,6 +874,14 @@ impl App {
             Stroke::new(1.0, Color32::from_white_alpha(160)),
             egui::StrokeKind::Inside,
         );
+        // the layers panel is anchored to the bottom of the column
+        let gap = ui.available_height() - LAYERS_PANEL;
+        if gap > 0.0 {
+            ui.add_space(gap);
+        }
+        ui.allocate_ui(Vec2::new(ui.available_width(), LAYERS_PANEL), |ui| {
+            layers::show(ui, &mut self.ed, &mut self.layers);
+        });
     }
 
     fn chat(&mut self, ui: &mut egui::Ui) {
@@ -1218,6 +1280,9 @@ impl eframe::App for App {
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = root.ctx().clone();
         self.pump_network();
+        if let Some(wait) = self.anim.tick(&mut self.ed) {
+            ctx.request_repaint_after(wait);
+        }
         self.refresh();
         let flat = |c: Color32| {
             egui::Frame::new()
@@ -1254,6 +1319,13 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(DARK_VIEW))
             .show(root, |ui| {
+                if self.ed.doc.animation.is_some() {
+                    egui::Panel::bottom("anim")
+                        .resizable(true)
+                        .default_size(110.0)
+                        .frame(egui::Frame::new().fill(DARK_MID).inner_margin(4.0))
+                        .show(ui, |ui| animation::show(ui, &mut self.ed, &mut self.anim));
+                }
                 egui::Panel::top("fkeys")
                     .exact_size(TOOLBAR)
                     .frame(egui::Frame::new())
