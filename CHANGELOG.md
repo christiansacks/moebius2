@@ -1,0 +1,25 @@
+# Changelog
+
+Versions are shared by every crate in the workspace.
+
+## 0.2.0
+
+Feature parity with the legacy JavaScript `libtextmode`, plus new front ends.
+
+- **Added:** TheDraw fonts (`tdf`), layers and `.mob` files, editing operations, software rendering
+  with PNG and APNG export, the `moebius2` command-line tool.
+- **Added:** `.icy` (IcyDraw) reader for the v0 and v1 layouts, with a dependency-free Zstandard
+  decoder (checksums verified).
+- **Added:** ANSI animation (ansimation): frame detection and the stream writer with every reveal
+  effect and differential frames.
+- **Added:** `moebius2-wasm` (WebAssembly build with a C ABI) and a browser demo.
+- **Added:** `moebius2-server`, a collaboration server compatible with the app's clients. Tested
+  against scripted sessions recorded from the Node server, over real sockets, and with the real
+  Moebius client (chat, drawing tools, 256 colours, canvas resize, two clients, animation mode).
+- **Fixed (differs from the JS, documented in the README):** `.icy` cells above U+00FF map back to
+  CP437; scroll-down stray row; single SAUCE record in XBin; the server ignores bad input instead of
+  crashing.
+
+## 0.1.0
+
+First version: SAUCE, CP437, palettes, ANSI reader and writer, BIN, XBin, Ctrl-A.
