@@ -14,6 +14,8 @@ pub struct HalfBlock {
     pub is_vertically_blocky: bool,
     pub upper: Pix,
     pub lower: Pix,
+    pub left: Pix,
+    pub right: Pix,
     pub bg: Pix,
 }
 
@@ -49,6 +51,7 @@ impl Editor {
             idx: block.bg_idx,
         };
         let (mut upper, mut lower) = (Pix::default(), Pix::default());
+        let (mut left, mut right) = (Pix::default(), Pix::default());
         let (mut is_blocky, mut is_vertically_blocky) = (false, false);
         match block.code {
             0 | 32 | 255 => {
@@ -71,7 +74,16 @@ impl Editor {
                 lower = fgp;
                 is_blocky = true;
             }
-            221 | 222 => is_vertically_blocky = true,
+            221 => {
+                left = fgp;
+                right = bgp;
+                is_vertically_blocky = true;
+            }
+            222 => {
+                left = bgp;
+                right = fgp;
+                is_vertically_blocky = true;
+            }
             _ => {
                 if block.fg == block.bg {
                     is_blocky = true;
@@ -88,6 +100,8 @@ impl Editor {
             is_vertically_blocky,
             upper,
             lower,
+            left,
+            right,
             bg: bgp,
         }
     }

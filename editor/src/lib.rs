@@ -9,12 +9,14 @@
 
 pub mod brushes;
 mod halfblock;
+pub mod tools;
 mod undo;
 
 use libtextmode::document::{Block, Document, BLANK};
 use libtextmode::edit::flip_code_x;
 use libtextmode::layers::{composite_cell_at, make_layer};
 use libtextmode::palette::Rgb;
+pub use tools::{Colors, Mode, Press, Pt};
 use undo::Chunk;
 pub use undo::CursorUndo;
 
@@ -55,6 +57,12 @@ pub struct Editor {
     pub custom_block_index: u8,
     /// Whether edits are also queued for a collaboration server.
     pub collaborating: bool,
+    /// The toolbar's drawing mode and the palette's selected colours.
+    pub mode: Mode,
+    pub colors: Colors,
+    /// Which sides the Colorize mode changes.
+    pub colorize_fg: bool,
+    pub colorize_bg: bool,
     /// Edits waiting to be sent: `(x, y, block)`.
     pub outbox: Vec<(usize, usize, Block)>,
     undo: Vec<Chunk>,
@@ -70,6 +78,10 @@ impl Editor {
             brush_size: 1,
             custom_block_index: 176,
             collaborating: false,
+            mode: Mode::HalfBlock,
+            colors: Colors::default(),
+            colorize_fg: true,
+            colorize_bg: true,
             outbox: Vec::new(),
             undo: Vec::new(),
             redo: Vec::new(),

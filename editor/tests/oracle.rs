@@ -4,7 +4,7 @@
 use libtextmode::document::{Block, Document};
 use libtextmode::json::{self, Value};
 use libtextmode::palette::Rgb;
-use moebius2_editor::{Editor, Ext};
+use moebius2_editor::{Colors, Editor, Ext, Mode, Press, Pt};
 
 fn num(v: &Value) -> i64 {
     v.as_f64().expect("number") as i64
@@ -184,6 +184,53 @@ fn apply(ed: &mut Editor, op: &[Value]) {
             opt_idx(&a[9]),
             opt_idx(&a[10]),
         ),
+        "palette" => {
+            ed.colors = Colors {
+                fg: c8(0),
+                bg: c8(1),
+                fg_rgb: opt_rgb(&a[2]),
+                bg_rgb: opt_rgb(&a[3]),
+                fg_idx: opt_idx(&a[4]),
+                bg_idx: opt_idx(&a[5]),
+            }
+        }
+        "mode" => {
+            ed.mode = [
+                Mode::HalfBlock,
+                Mode::CustomBlock,
+                Mode::ShadingBlock,
+                Mode::ReplaceColor,
+                Mode::Blink,
+                Mode::Colorize,
+            ][n(0) as usize]
+        }
+        "colorize_sides" => {
+            ed.colorize_fg = b(0);
+            ed.colorize_bg = b(1);
+        }
+        "shape" => {
+            let tool = a[0].as_str().unwrap();
+            let pt = |i: usize| Pt {
+                x: n(i),
+                y: n(i + 1),
+                half_y: n(i + 2),
+            };
+            let press = Press {
+                left: b(7),
+                shift: b(8),
+            };
+            match tool {
+                "line" => ed.tool_line(pt(1), pt(4), press),
+                "rect_filled" => ed.tool_rectangle_filled(pt(1), pt(4), press),
+                "rect_outline" => ed.tool_rectangle_outline(pt(1), pt(4), press),
+                "ellipse_filled" => ed.tool_ellipse_filled(pt(1), pt(4), press),
+                "ellipse_outline" => ed.tool_ellipse_outline(pt(1), pt(4), press),
+                "fill" => {
+                    ed.tool_fill(pt(1), press, true);
+                }
+                other => panic!("unknown tool {other}"),
+            }
+        }
         "change_data" => {
             let ext = Ext {
                 fg_rgb: opt_rgb(&a[5]),

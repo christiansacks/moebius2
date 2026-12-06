@@ -18,12 +18,21 @@ function load(root) {
     global.navigator = {userAgent: "node"};
     global.requestAnimationFrame = () => 0;
 
-    const toolbar = {brush_size: 1, custom_block_index: 176, mode: 0, modes: {HALF_BLOCK: 0, CUSTOM_BLOCK: 1, SHADING_BLOCK: 2, REPLACE_COLOR: 3, BLINK: 4, COLORIZE: 5}, colorize_fg: true, colorize_bg: true};
+    const events = require("events");
+    const tools = Object.assign(new events.EventEmitter(), {modes: {BRUSH: 0, ELLIPSE_FILLED: 1, ELLIPSE_OUTLINE: 2, FILL: 3, FONT: 4, LINE: 5, RECTANGLE_FILLED: 6, RECTANGLE_OUTLINE: 7, SAMPLE: 8, SELECT: 9, SHIFTER: 10}});
+    const mouse = Object.assign(new events.EventEmitter(), {start: {x: 0, y: 0, half_y: 0}, started: false, buttons: {LEFT: 0, MIDDLE: 1, RIGHT: 2}, record_start() {}, escape() {}});
+    const keyboard = new events.EventEmitter();
+    const palette = {fg: 7, bg: 0, fg_rgb: undefined, bg_rgb: undefined, fg_idx: undefined, bg_idx: undefined, draw_colors() { return {fg: this.fg, bg: this.bg, fg_rgb: this.fg_rgb, bg_rgb: this.bg_rgb, fg_idx: this.fg_idx, bg_idx: this.bg_idx}; }, select_attribute() {}};
+    const toolbar = {show_brush() {}, show_sample() {}, set_sample() {}, change_custom_brush() {}, brush_size: 1, custom_block_index: 176, mode: 0, modes: {HALF_BLOCK: 0, CUSTOM_BLOCK: 1, SHADING_BLOCK: 2, REPLACE_COLOR: 3, BLINK: 4, COLORIZE: 5}, colorize_fg: true, colorize_bg: true};
     const stubs = {
         electron: ghost(),
-        "../senders": {on() {}, send() {}, send_sync() {}},
+        "../senders": {on() {}, send() {}, send_sync() {}, msg_box() { return 0; }},
         "./ui/chat": ghost(),
-        "../ui/ui": {toolbar, tools: {on() {}, modes: {}}},
+        "../ui/ui": {toolbar, tools},
+        "../input/mouse": mouse,
+        "../input/keyboard": keyboard,
+        "../palette": palette,
+        "./overlay": {Overlay: class { destroy() {} update() {} fill_style() {} fill_rect() {} background_color() {} }},
     };
     const original = Module._load;
     Module._load = function (request, parent, isMain) {
@@ -42,11 +51,13 @@ function load(root) {
 
     const doc = require(path.join(app, "document", "doc.js"));
     const brushes = require(path.join(app, "document", "tools", "brushes.js"));
+    const T = path.join(app, "document", "tools");
+    for (const f of ["line", "rectangle_filled", "rectangle_outline", "ellipse_filled", "ellipse_outline", "fill"]) require(path.join(T, f + ".js"));
     Module._load = original;
     // Rendering (fonts, canvases) is irrelevant to the cell edits under test.
     doc.start_rendering = async () => {};
     doc.ready = () => {};
-    return {doc, brushes, toolbar, L};
+    return {doc, brushes, toolbar, L, tools, mouse, palette};
 }
 
 module.exports = {load};

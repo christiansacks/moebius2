@@ -304,3 +304,142 @@ impl Editor {
         }
     }
 }
+
+/// The single-cell-wide variants used by the line, rectangle and ellipse tools (no brush size).
+impl Editor {
+    pub fn single_half_block_line(
+        &mut self,
+        sx: i64,
+        sy: i64,
+        dx: i64,
+        dy: i64,
+        col: u8,
+        skip_first: bool,
+        col_rgb: Option<Rgb>,
+        col_idx: Option<u32>,
+    ) {
+        for (x, y) in line(sx, sy, dx, dy, skip_first) {
+            self.set_half_block(x, y, col, col_rgb, col_idx);
+        }
+    }
+
+    pub fn single_custom_block_line(
+        &mut self,
+        sx: i64,
+        sy: i64,
+        dx: i64,
+        dy: i64,
+        fg: u8,
+        bg: u8,
+        skip_first: bool,
+        ext: Ext,
+    ) {
+        let code = self.custom_block_index;
+        for (x, y) in line(sx, sy, dx, dy, skip_first) {
+            self.change_data(x, y, code, fg, bg, None, true, ext);
+        }
+    }
+
+    pub fn single_shading_block_line(
+        &mut self,
+        sx: i64,
+        sy: i64,
+        dx: i64,
+        dy: i64,
+        fg: u8,
+        bg: u8,
+        reduce: bool,
+        skip_first: bool,
+        ext: Ext,
+    ) {
+        for (x, y) in line(sx, sy, dx, dy, skip_first) {
+            self.shading_block(x, y, fg, bg, reduce, ext);
+        }
+    }
+
+    pub fn single_clear_block_line(
+        &mut self,
+        sx: i64,
+        sy: i64,
+        dx: i64,
+        dy: i64,
+        skip_first: bool,
+    ) {
+        for (x, y) in line(sx, sy, dx, dy, skip_first) {
+            self.change_data(x, y, 32, 7, 0, None, true, Ext::NONE);
+        }
+    }
+
+    pub fn single_replace_color_line(
+        &mut self,
+        sx: i64,
+        sy: i64,
+        dx: i64,
+        dy: i64,
+        to: u8,
+        from: u8,
+        skip_first: bool,
+        to_rgb: Option<Rgb>,
+        to_idx: Option<u32>,
+        from_rgb: Option<Rgb>,
+        from_idx: Option<u32>,
+    ) {
+        for (x, y) in line(sx, sy, dx, dy, skip_first) {
+            self.replace_block(x, y, to, from, to_rgb, to_idx, from_rgb, from_idx);
+        }
+    }
+
+    pub fn single_blink_line(
+        &mut self,
+        sx: i64,
+        sy: i64,
+        dx: i64,
+        dy: i64,
+        unblink: bool,
+        skip_first: bool,
+    ) {
+        for (x, y) in line(sx, sy, dx, dy, skip_first) {
+            let Some(b) = self.at(x, y) else { continue };
+            let flips = if unblink { b.bg >= 8 } else { b.bg < 8 };
+            if flips && b.code != 0 && b.code != 32 && b.code != 255 {
+                let bg = if unblink { b.bg - 8 } else { b.bg + 8 };
+                self.change_data(x, y, b.code, b.fg, bg, None, true, Ext::of(&b));
+            }
+        }
+    }
+
+    pub fn single_colorize_line(
+        &mut self,
+        sx: i64,
+        sy: i64,
+        dx: i64,
+        dy: i64,
+        fg: Option<u8>,
+        bg: Option<u8>,
+        skip_first: bool,
+        fg_rgb: Option<Rgb>,
+        bg_rgb: Option<Rgb>,
+        fg_idx: Option<u32>,
+        bg_idx: Option<u32>,
+    ) {
+        for (x, y) in line(sx, sy, dx, dy, skip_first) {
+            let Some(b) = self.at(x, y) else { continue };
+            let ext = Ext {
+                fg_rgb: if fg.is_some() { fg_rgb } else { b.fg_rgb },
+                bg_rgb: if bg.is_some() { bg_rgb } else { b.bg_rgb },
+                fg_idx: if fg.is_some() { fg_idx } else { b.fg_idx },
+                bg_idx: if bg.is_some() { bg_idx } else { b.bg_idx },
+            };
+            self.change_data(
+                x,
+                y,
+                b.code,
+                fg.unwrap_or(b.fg),
+                bg.unwrap_or(b.bg),
+                None,
+                true,
+                ext,
+            );
+        }
+    }
+}
