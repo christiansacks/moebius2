@@ -112,6 +112,9 @@ struct App {
     last_paint_ms: f32,
     fkeys_key: (u8, u8, usize),
     canvas_rect: Rect,
+    scroll: Vec2,
+    view_size: Vec2,
+    pending_scroll: Option<Vec2>,
 }
 
 fn color_image(img: &png::Image) -> ColorImage {
@@ -282,6 +285,9 @@ impl App {
             last_paint_ms: 0.0,
             fkeys_key: (255, 255, usize::MAX),
             canvas_rect: Rect::ZERO,
+            scroll: Vec2::ZERO,
+            view_size: Vec2::ZERO,
+            pending_scroll: None,
         }
     }
 
@@ -628,12 +634,13 @@ impl App {
         });
     }
 
-    fn right_panel(&mut self, ui: &mut egui::Ui, view: Rect) {
+    /// Minimap of the whole canvas; click or drag in it to scroll the main view.
+    fn right_panel(&mut self, ui: &mut egui::Ui) {
         let aspect = (self.ed.doc.rows * self.font.height) as f32
             / (self.ed.doc.columns.max(1) * self.font.width) as f32;
         let w = ui.available_width();
         let h = (w * aspect).min(ui.available_height() - 10.0).max(40.0);
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
+        let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click_and_drag());
         ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
         let shown = Rect::from_min_size(rect.min, Vec2::new((h / aspect).min(w), h));
         ui.painter().image(
@@ -642,14 +649,28 @@ impl App {
             Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
             Color32::WHITE,
         );
-        let img_w = self.ed.doc.columns as f32 * self.font.width as f32 * self.zoom;
-        let img_h = self.ed.doc.rows as f32 * self.font.height as f32 * self.zoom;
+        let img = Vec2::new(
+            self.ed.doc.columns as f32 * self.font.width as f32 * self.zoom,
+            self.ed.doc.rows as f32 * self.font.height as f32 * self.zoom,
+        );
+        let to_mini = Vec2::new(
+            shown.width() / img.x.max(1.0),
+            shown.height() / img.y.max(1.0),
+        );
+        if let Some(p) = resp
+            .interact_pointer_pos()
+            .filter(|_| resp.is_pointer_button_down_on() || resp.clicked())
+        {
+            let centre = (p - shown.min) / to_mini;
+            let max = (img - self.view_size).max(Vec2::ZERO);
+            let offset = (centre - self.view_size / 2.0).clamp(Vec2::ZERO, max);
+            self.pending_scroll = Some(offset);
+            self.scroll = offset;
+            ui.ctx().request_repaint();
+        }
         let vp = Rect::from_min_size(
-            shown.min,
-            Vec2::new(
-                (view.width() / img_w).min(1.0) * shown.width(),
-                (view.height() / img_h).min(1.0) * shown.height(),
-            ),
+            shown.min + self.scroll * to_mini,
+            (self.view_size * to_mini).min(shown.size()),
         );
         ui.painter().rect_stroke(
             vp,
@@ -766,51 +787,61 @@ impl App {
             self.ed.doc.columns as f32 * cw,
             self.ed.doc.rows as f32 * ch,
         ) * z;
-        let out = egui::ScrollArea::both()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
-                self.canvas_rect = rect;
-                ui.painter().image(
-                    self.canvas.id(),
-                    rect,
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-                ui.painter().rect_stroke(
-                    rect,
-                    0.0,
-                    Stroke::new(1.0, Color32::from_white_alpha(60)),
-                    egui::StrokeKind::Outside,
-                );
-                self.ed.view.left = f64::from(rect.min.x);
-                self.ed.view.top = f64::from(rect.min.y);
-                self.ed.view.font_width = f64::from(cw);
-                self.ed.view.font_height = f64::from(ch);
-                self.ed.view.zoom = f64::from(z);
-                self.ed.view.rows_in_view = (ui.clip_rect().height() / (ch * z)).floor() as i64;
-                let usable = self.dialog_is_none() && !ui.ctx().egui_wants_keyboard_input();
-                let pointer_in_view = ui
-                    .input(|i| i.pointer.latest_pos())
-                    .is_some_and(|p| ui.clip_rect().contains(p));
-                let over = pointer_in_view && self.dialog_is_none();
-                let outcome = self.input.pointer(ui.ctx(), &mut self.ed, over);
-                match outcome {
-                    Some(PointerOutcome::ActualSize) => self.zoom = 1.0,
-                    Some(PointerOutcome::ConfirmFill) => self.dialog = Dialog::ConfirmFill,
-                    _ => {}
+        let mut area = egui::ScrollArea::both().auto_shrink([false, false]);
+        if let Some(offset) = self.pending_scroll.take() {
+            area = area.scroll_offset(offset);
+        }
+        let out = area.show(ui, |ui| {
+            let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+            self.canvas_rect = rect;
+            ui.painter().image(
+                self.canvas.id(),
+                rect,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+            ui.painter().rect_stroke(
+                rect,
+                0.0,
+                Stroke::new(1.0, Color32::from_white_alpha(60)),
+                egui::StrokeKind::Outside,
+            );
+            self.ed.view.left = f64::from(rect.min.x);
+            self.ed.view.top = f64::from(rect.min.y);
+            self.ed.view.font_width = f64::from(cw);
+            self.ed.view.font_height = f64::from(ch);
+            self.ed.view.zoom = f64::from(z);
+            self.ed.view.rows_in_view = (ui.clip_rect().height() / (ch * z)).floor() as i64;
+            let usable = self.dialog_is_none() && !ui.ctx().egui_wants_keyboard_input();
+            // The scroll bars sit along the right and bottom edges of the viewport; clicks
+            // there belong to them, not to the drawing tools.
+            let clip = ui.clip_rect();
+            let drawable = clip
+                .with_max_x(clip.max.x - 14.0)
+                .with_max_y(clip.max.y - 14.0);
+            let pointer_in_view = ui
+                .input(|i| i.pointer.latest_pos())
+                .is_some_and(|p| drawable.contains(p));
+            let over = pointer_in_view && self.dialog_is_none();
+            let outcome = self.input.pointer(ui.ctx(), &mut self.ed, over);
+            match outcome {
+                Some(PointerOutcome::ActualSize) => self.zoom = 1.0,
+                Some(PointerOutcome::ConfirmFill) => self.dialog = Dialog::ConfirmFill,
+                _ => {}
+            }
+            if usable {
+                input::keyboard(ui.ctx(), &mut self.ed);
+            }
+            self.paint_overlays(ui, rect);
+            if resp.hovered() {
+                let scroll = ui.input(|i| i.zoom_delta());
+                if scroll != 1.0 {
+                    self.zoom = (self.zoom * scroll).clamp(0.25, 8.0);
                 }
-                if usable {
-                    input::keyboard(ui.ctx(), &mut self.ed);
-                }
-                self.paint_overlays(ui, rect);
-                if resp.hovered() {
-                    let scroll = ui.input(|i| i.zoom_delta());
-                    if scroll != 1.0 {
-                        self.zoom = (self.zoom * scroll).clamp(0.25, 8.0);
-                    }
-                }
-            });
+            }
+        });
+        self.scroll = out.state.clamped_offset();
+        self.view_size = out.inner_rect.size();
         out.inner_rect
     }
 
@@ -1070,18 +1101,11 @@ impl eframe::App for App {
             .resizable(false)
             .frame(flat(DARK_MID).inner_margin(0.0))
             .show(root, |ui| self.sidebar(ui));
-        let screen = ctx.content_rect();
         egui::Panel::right("right")
             .exact_size(PREVIEW)
             .resizable(false)
             .frame(flat(DARK_MID).inner_margin(6.0))
-            .show(root, |ui| {
-                let view = Rect::from_min_size(
-                    screen.min,
-                    Vec2::new(screen.width() - SIDEBAR - PREVIEW, screen.height() - 200.0),
-                );
-                self.right_panel(ui, view);
-            });
+            .show(root, |ui| self.right_panel(ui));
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(DARK_VIEW))
             .show(root, |ui| {
