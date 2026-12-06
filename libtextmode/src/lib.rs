@@ -7,6 +7,7 @@ mod cp437_reverse;
 mod cp437_table;
 mod palette_tables;
 
+pub mod ansi;
 pub mod encodings;
 pub mod palette;
 pub mod sauce;
