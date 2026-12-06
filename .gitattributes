@@ -5,3 +5,4 @@
 # so it must never be converted when checked out on Windows.
 libtextmode/tests/corpus/** -text
 libtextmode/tests/fixtures/** -text
+libtextmode/tests/formats/** -text
