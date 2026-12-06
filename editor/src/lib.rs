@@ -12,6 +12,7 @@ mod cursor;
 mod fonttool;
 mod halfblock;
 mod keyboard;
+mod layers;
 mod mouse;
 mod ops;
 pub mod tools;
@@ -22,7 +23,7 @@ pub use fonttool::FontTool;
 pub use keyboard::KeyEvent;
 use libtextmode::document::{Block, Document, BLANK};
 use libtextmode::edit::flip_code_x;
-use libtextmode::layers::{composite_cell_at, make_layer};
+use libtextmode::layers::composite_cell_at;
 use libtextmode::palette::Rgb;
 pub use mouse::{Button, Mouse, Pointer, PointerOutcome, View};
 pub use ops::Clip;
@@ -88,6 +89,8 @@ pub struct Editor {
     pub clipboard: Option<Clip>,
     pub mouse: Mouse,
     pub font_tool: FontTool,
+    /// The frame being edited when the document is an animation.
+    pub current_frame: usize,
     pub view: View,
     pub(crate) previous_tool: Option<Tool>,
     pub(crate) shape_clear: bool,
@@ -127,6 +130,7 @@ impl Editor {
             clipboard: None,
             mouse: Mouse::default(),
             font_tool: FontTool::default(),
+            current_frame: 0,
             view: View::default(),
             previous_tool: None,
             shape_clear: false,
@@ -334,33 +338,6 @@ impl Editor {
         if self.collaborating {
             self.outbox.push((x, y, block));
         }
-    }
-
-    // ---- layers ----
-
-    /// Add an empty layer on top and make it the active one (clears undo, like the legacy editor).
-    pub fn add_layer(&mut self, name: Option<&str>) {
-        if self.doc.layers.is_empty() {
-            // Single-layer documents carry no layer list; the flat data becomes the Background.
-            let mut bg = make_layer("Background", self.doc.columns, self.doc.rows);
-            bg.data = self.doc.data.iter().map(|b| Some(*b)).collect();
-            self.doc.layers.push(bg);
-        }
-        let name = name.map_or_else(
-            || format!("Layer {}", self.doc.layers.len() + 1),
-            str::to_string,
-        );
-        let layer = make_layer(&name, self.doc.columns, self.doc.rows);
-        if self.doc.layers.len() == 1 {
-            self.doc.data = self.doc.layers[0]
-                .data
-                .iter()
-                .map(|c| c.unwrap_or(BLANK))
-                .collect();
-        }
-        self.doc.layers.push(layer);
-        self.active_layer = self.doc.layers.len() - 1;
-        self.reset_undos();
     }
 
     // ---- editing primitives ----
