@@ -5,6 +5,7 @@
 
 mod cp437_reverse;
 mod cp437_table;
+mod font_table;
 mod palette_tables;
 
 pub mod ansi;
@@ -15,10 +16,13 @@ pub mod ctrla;
 pub mod document;
 pub mod edit;
 pub mod encodings;
+pub mod formats;
 pub mod json;
 pub mod layers;
 pub mod mob;
 pub mod palette;
+pub mod png;
+pub mod render;
 pub mod sauce;
 pub mod tdf;
 pub mod xbin;

@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "libtextmode"
 version = "0.1.0"
+
+[[package]]
+name = "moebius2-cli"
+version = "0.1.0"
+dependencies = [
+ "libtextmode",
+]

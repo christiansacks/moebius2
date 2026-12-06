@@ -19,7 +19,9 @@ converter, a server and a WebAssembly build.
 | `binary_text`, `xbin`, `ctrla` | Readers and writers for BIN, XBin (incl. compression, fonts, palettes) and Ctrl-A; checked against the JS on 150 generated files plus hand-built edge cases |
 | `layers`, `blend`, `mob`, `edit`, `json`, `zlib` | Layer compositing and blend modes, `.mob` files (own JSON + zlib, no dependencies), flips / rotate / insert / delete / scroll / resize, collaboration wire format; checked against the JS on 79 generated files and 38 operation cases |
 | `tdf` | TheDraw font files: parser, font index, glyph-to-cells conversion; checked on 18 synthetic fonts (including malformed ones) |
-| fonts, rendering, PNG, CLI | next |
+| `render`, `png`, `font_table` | Software renderer (8/9 px cells, iCE and blink frames, true colour, C64 background) and PNG writer/reader; the 60 bitmap fonts from the legacy app are built in. Checked by pixel-level unit tests and by eye on the app's own artwork (the JS renderer needs a browser canvas, so it cannot serve as an oracle) |
+| `formats`, CLI (`moebius2`) | Format dispatch by extension and a command-line tool: `convert` between ANSI / BIN / XBin / Ctrl-A / `.mob` / PNG, and `info` |
+| `.icy`, ANSI animation (ansimation), APNG export | not yet |
 
 ## Target platforms
 
@@ -51,6 +53,8 @@ The parser reproduces the legacy behaviour, quirks included, so that existing ar
 * Comments made only of blank lines write no comment block; the JS writer writes an empty one.
 * XBin files are written with a single SAUCE record; the JS writer accidentally embedded a second one inside the cell data.
 * XBin files with too little cell data read the missing cells as blanks; the JS leaves `undefined` holes.
+* 46 font names in the legacy lookup table point at font files the app never shipped (for example `IBM VGA 720`); those fall back to IBM VGA instead of failing.
+* SAUCE dates use UTC; the JS used the local time zone.
 * `.mob` files are compressed with the crate's own deflate (valid zlib, slightly larger than JS output).
 * `scroll_canvas_down` no longer leaves a stray extra row behind the canvas, and insert/delete outside the canvas are no-ops (the JS wrote past the end).
 * The 9-pixel font flag is read from bit 2 only, like the JS reader (the SAUCE spec uses two bits).
@@ -81,3 +85,13 @@ node tools/gen_tdf_oracle.js /path/to/moebius      # synthetic TheDraw fonts + i
 ## Licence
 
 Apache-2.0. See `LICENSE` and `NOTICE`.
+
+## Command-line tool
+
+```sh
+cargo run -p moebius2-cli -- convert art.ans art.png          # render
+cargo run -p moebius2-cli -- convert art.ans art.xb           # any supported format pair
+cargo run -p moebius2-cli -- convert --utf8 art.ans art.txt   # UTF-8 text
+cargo run -p moebius2-cli -- convert --columns 132 wide.ans out.ans
+cargo run -p moebius2-cli -- info art.ans
+```

@@ -1,0 +1,17 @@
+[package]
+name = "moebius2-cli"
+description = "Command-line tool for Moebius2 art files: convert between formats, render PNGs, inspect"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "moebius2_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "moebius2"
+path = "src/main.rs"
+
+[dependencies]
+libtextmode = { path = "../libtextmode" }

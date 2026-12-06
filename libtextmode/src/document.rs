@@ -55,6 +55,8 @@ pub struct Document {
     pub animation: Option<crate::layers::Animation>,
     /// `CCYYMMDD`, only stored by `.mob` files.
     pub date: String,
+    /// Treat extended-colour indexes below 16 as the 16 base colours (xterm order).
+    pub xterm_base16: bool,
     pub title: String,
     pub author: String,
     pub group: String,
@@ -120,6 +122,7 @@ pub(crate) fn base_document(
         custom_palette: None,
         layers: Vec::new(),
         animation: None,
+        xterm_base16: false,
         date: String::new(),
         sauce,
     }
@@ -165,6 +168,15 @@ pub(crate) fn cells_from_pairs(count: usize, bytes: &[u8]) -> Vec<Block> {
 }
 
 impl Document {
+    /// Whether any cell uses a 256-colour or true-colour value (unless explicitly overridden).
+    pub fn has_extended_colors(&self) -> bool {
+        self.extended_colors.unwrap_or_else(|| {
+            self.data.iter().any(|b| {
+                b.fg_rgb.is_some() || b.bg_rgb.is_some() || b.fg_idx.is_some() || b.bg_idx.is_some()
+            })
+        })
+    }
+
     /// A blank canvas (light grey on black spaces), IBM VGA font, EGA palette.
     pub fn new(columns: usize, rows: usize) -> Document {
         base_document(None, columns, rows, vec![BLANK; columns * rows])
