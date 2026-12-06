@@ -629,7 +629,8 @@ impl App {
     }
 
     fn right_panel(&mut self, ui: &mut egui::Ui, view: Rect) {
-        let aspect = self.ed.doc.rows as f32 / self.ed.doc.columns.max(1) as f32;
+        let aspect = (self.ed.doc.rows * self.font.height) as f32
+            / (self.ed.doc.columns.max(1) * self.font.width) as f32;
         let w = ui.available_width();
         let h = (w * aspect).min(ui.available_height() - 10.0).max(40.0);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
@@ -789,7 +790,10 @@ impl App {
                 self.ed.view.zoom = f64::from(z);
                 self.ed.view.rows_in_view = (ui.clip_rect().height() / (ch * z)).floor() as i64;
                 let usable = self.dialog_is_none() && !ui.ctx().egui_wants_keyboard_input();
-                let over = resp.hovered() && self.dialog_is_none();
+                let pointer_in_view = ui
+                    .input(|i| i.pointer.latest_pos())
+                    .is_some_and(|p| ui.clip_rect().contains(p));
+                let over = pointer_in_view && self.dialog_is_none();
                 let outcome = self.input.pointer(ui.ctx(), &mut self.ed, over);
                 match outcome {
                     Some(PointerOutcome::ActualSize) => self.zoom = 1.0,
