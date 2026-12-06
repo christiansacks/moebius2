@@ -39,10 +39,18 @@ let wasm = null, current = null; // current = {bytes, ext, name}
 
 async function load() {
   const res = await fetch("moebius2_wasm.wasm");
+  if (!res.ok) throw new Error("HTTP " + res.status);
   const {instance} = await WebAssembly.instantiate(await res.arrayBuffer(), {});
   wasm = instance.exports;
 }
-const ready = load().catch((e) => { $("err").textContent = "Could not load moebius2_wasm.wasm: " + e.message; });
+let loadError = "";
+const ready = load().catch((e) => {
+  loadError = "Could not load moebius2_wasm.wasm (" + e.message + "). " +
+    (location.protocol === "file:"
+      ? "Browsers block fetch() on file:// pages: serve this folder instead, e.g. run `python3 -m http.server` here and open http://localhost:8000/."
+      : "Check that moebius2_wasm.wasm sits next to index.html and is being served.");
+  $("err").textContent = loadError;
+});
 
 const mem = () => new Uint8Array(wasm.memory.buffer);
 function put(bytes) {
@@ -84,6 +92,7 @@ function info() {
 let previewUrl = null;
 async function open(file) {
   await ready;
+  if (!wasm) { $("err").textContent = loadError; return; }
   $("err").textContent = "";
   try {
     current = {bytes: new Uint8Array(await file.arrayBuffer()), ext: (file.name.split(".").pop() || "ans").toLowerCase(), name: file.name.replace(/\.[^.]*$/, "")};
