@@ -30,7 +30,7 @@ use libtextmode::layers::composite_cell_at;
 use libtextmode::palette::Rgb;
 pub use mouse::{Button, Mouse, Pointer, PointerOutcome, View};
 pub use ops::Clip;
-pub use tools::{Colors, Mode, Press, Pt};
+pub use tools::{Colors, Mode, Press, PreviewRect, Pt, ShapePreview};
 pub use transport::{parse_server, NetEvent, Session, Transport};
 use undo::Chunk;
 pub use undo::CursorUndo;
@@ -84,6 +84,8 @@ pub struct Editor {
     pub overwrite_mode: bool,
     /// Behave like the macOS build (Cmd+arrows, Insert key, menu-owned undo/redo/select-all).
     pub darwin: bool,
+    /// Where a shape tool's rubber band currently ends (set by pointer moves during a stroke).
+    pub(crate) preview: Option<ShapePreview>,
     /// Characters on the F-keys of the current set.
     pub fkeys: [u8; 12],
     /// All F-key sets and the one in use.
@@ -133,6 +135,7 @@ impl Editor {
             insert_mode: false,
             overwrite_mode: false,
             darwin: false,
+            preview: None,
             fkeys: [0; 12],
             fkey_sets: Vec::new(),
             fkey_index: 0,

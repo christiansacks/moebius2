@@ -109,6 +109,7 @@ impl Editor {
     }
 
     pub(crate) fn record_start(&mut self) {
+        self.preview = None;
         self.mouse.start = Pt {
             x: self.mouse.x,
             y: self.mouse.y,
@@ -118,6 +119,7 @@ impl Editor {
     }
 
     fn end_stroke(&mut self) {
+        self.preview = None;
         self.mouse.button = Button::None;
         self.mouse.started = false;
         self.mouse.drawing = false;
@@ -186,6 +188,9 @@ impl Editor {
         } else if self.mouse.started {
             if !self.same_as_last(p) {
                 self.tool_to(p);
+                if self.is_shape_tool() {
+                    self.preview = self.compute_preview(p);
+                }
             }
         } else {
             self.store(p);

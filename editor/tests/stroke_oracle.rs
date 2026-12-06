@@ -179,6 +179,22 @@ fn check(ed: &Editor, want: &Value, ctx: &str, prev_grid: &mut Option<Vec<String
         num(want.get("custom").unwrap()),
         "custom {ctx}"
     );
+    let got = ed.shape_preview().map(|p| {
+        let mut rects: Vec<String> = p
+            .rects
+            .iter()
+            .map(|q| format!("{},{},{},{}", q.x, q.y, q.w, q.h))
+            .collect();
+        rects.sort();
+        (p.color as i64, rects)
+    });
+    let wanted = want.get("overlay").filter(|o| **o != Value::Null).map(|o| {
+        (
+            num(o.get("color").unwrap()),
+            strings(o.get("rects").unwrap()),
+        )
+    });
+    assert_eq!(got, wanted, "preview {ctx}");
     let m = want.get("mouse").unwrap().as_array().unwrap();
     let button = match ed.mouse.button {
         Button::None => 0,

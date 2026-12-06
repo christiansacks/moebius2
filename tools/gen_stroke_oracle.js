@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const {load} = require("./legacy_editor.js");
 const [root, out] = [process.argv[2], process.argv[3]];
-const {doc, toolbar, tools, mouse, palette, keyboard, ui_state, dom_state, listeners, cursor} = load(root);
+const {doc, toolbar, tools, mouse, palette, keyboard, ui_state, dom_state, listeners, cursor, overlays} = load(root);
 
 function rng(seed) {
     let a = seed >>> 0;
@@ -14,7 +14,20 @@ const CODES = [32, 0, 255, 65, 176, 177, 178, 219, 220, 221, 222, 223, 4, 17, 22
 const cell = (b) => !b ? "null" : [b.code, b.fg, b.bg, b.fg_rgb ? `${b.fg_rgb.r}.${b.fg_rgb.g}.${b.fg_rgb.b}` : "-", b.bg_rgb ? `${b.bg_rgb.r}.${b.bg_rgb.g}.${b.bg_rgb.b}` : "-", b.fg_idx ?? "-", b.bg_idx ?? "-"].join("/");
 const grid = () => Array.from({length: doc.columns * doc.rows}, (_, i) => cell(doc.at(i % doc.columns, Math.floor(i / doc.columns))));
 const col = () => { const c = palette.draw_colors(); return [c.fg, c.bg, c.fg_rgb ? `${c.fg_rgb.r}.${c.fg_rgb.g}.${c.fg_rgb.b}` : "-", c.bg_rgb ? `${c.bg_rgb.r}.${c.bg_rgb.g}.${c.bg_rgb.b}` : "-", c.fg_idx ?? "-", c.bg_idx ?? "-"].join("/"); };
+const SHAPES = () => [tools.modes.LINE, tools.modes.RECTANGLE_OUTLINE, tools.modes.RECTANGLE_FILLED, tools.modes.ELLIPSE_OUTLINE, tools.modes.ELLIPSE_FILLED];
+// What the active shape tool is previewing, in cells (half rows in half-block mode), sorted.
+const preview = () => {
+    const o = overlays.current;
+    if (!SHAPES().includes(tools.mode) || !mouse.started || !o || o.destroyed) return null;
+    const unit = o.half ? 8 : 16;
+    const rects = o.rects.map(([x, y, w, h]) => {
+        const x0 = Math.min(x, x + w), w0 = Math.abs(w);
+        return [Math.round(x0 / 8), Math.floor((y + unit / 2) / unit), Math.round(w0 / 8), Math.round(h / unit)];
+    }).filter((q) => q[2] > 0 && q[3] > 0).map((q) => q.join(",")).sort();
+    return rects.length ? {color: o.col, rects} : null;
+};
 const snap = () => ({
+    overlay: preview(),
     grid: grid(), colors: col(), tool: tools.mode ?? null, mode: toolbar.mode, custom: toolbar.custom_block_index,
     mouse: [mouse.x, mouse.y, mouse.half_y, mouse.started, mouse.drawing, mouse.button],
     cursor: [cursor.mode, cursor.x, cursor.y, cursor.hidden],

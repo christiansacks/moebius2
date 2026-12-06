@@ -42,6 +42,7 @@ function load(root) {
         send(text) { ws.sent.push(text); }
     };
     const clock = {now: 1000000, timers: [], next: 1};
+    const overlays = {current: null};
     global.setTimeout = (fn, ms) => { const id = clock.next++; clock.timers.push({id, at: clock.now + ms, fn}); return id; };
     global.clearTimeout = (id) => { clock.timers = clock.timers.filter((t) => t.id !== id); };
     Date.now = () => clock.now;
@@ -86,7 +87,16 @@ function load(root) {
         "../ui/ui": {toolbar, tools, statusbar: ghost(), zoom_in() {}, zoom_out() {}, actual_size() {}, get_canvas_zoom: () => ui_state.zoom},
         "./clipboard": clipboard,
         "../palette": palette,
-        "./overlay": {Overlay: class { destroy() {} update() {} fill_style() {} fill_rect() {} background_color() {} hide() {} show() {} }},
+        "./overlay": {Overlay: class {
+            // Records what a tool draws so previews can be compared (see gen_stroke_oracle.js).
+            constructor() { this.destroyed = false; this.rects = []; this.col = null; this.box = [0, 0, 0, 0]; overlays.current = this; }
+            destroy() { this.destroyed = true; }
+            update(x, y, w, h) { this.box = [x, y, w, h]; this.rects = []; this.half = toolbar.mode === toolbar.modes.HALF_BLOCK; }
+            fill_style(font, col) { this.col = col; }
+            fill_rect(x, y, w, h) { this.rects.push([this.box[0] + x, this.box[1] + y, w, h]); }
+            background_color(font, col) { this.col = col; this.rects.push([...this.box]); }
+            hide() {} show() {}
+        }},
     };
     const original = Module._load;
     Module._load = function (request, parent, isMain) {
@@ -123,7 +133,7 @@ function load(root) {
     Module._load = original;
     // Rendering (fonts, canvases) is irrelevant to the cell edits under test.
     doc.ready = () => {};
-    return {doc, brushes, toolbar, L, tools, mouse, palette, cursor, keyboard, clip_state, ui_state, dom_state, listeners, fontmod, sender_handlers, chat_log, ws, clock};
+    return {doc, brushes, toolbar, L, tools, mouse, palette, cursor, keyboard, clip_state, ui_state, dom_state, listeners, fontmod, sender_handlers, chat_log, ws, clock, overlays};
 }
 
 module.exports = {load};

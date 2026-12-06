@@ -54,7 +54,100 @@ pub struct Press {
     pub shift: bool,
 }
 
+/// A rectangle of a shape preview: columns and rows, except that rows are half rows in
+/// half-block mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PreviewRect {
+    pub x: i64,
+    pub y: i64,
+    pub w: i64,
+    pub h: i64,
+}
+
+/// The rubber band a shape tool shows while the pointer is dragged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShapePreview {
+    /// Rows count half rows (the half-block drawing mode).
+    pub half_block: bool,
+    /// Palette index to draw it in (black when erasing).
+    pub color: u8,
+    pub rects: Vec<PreviewRect>,
+}
+
 impl Editor {
+    pub(crate) fn is_shape_tool(&self) -> bool {
+        use crate::Tool;
+        matches!(
+            self.tool,
+            Some(
+                Tool::Line
+                    | Tool::RectangleOutline
+                    | Tool::RectangleFilled
+                    | Tool::EllipseOutline
+                    | Tool::EllipseFilled
+            )
+        )
+    }
+
+    /// What the active shape tool is previewing, if a stroke is in progress and has moved. Like
+    /// the legacy overlay it is only refreshed when the pointer enters another cell.
+    pub fn shape_preview(&self) -> Option<ShapePreview> {
+        self.preview.clone().filter(|_| self.mouse.started)
+    }
+
+    pub(crate) fn compute_preview(&self, end: Pt) -> Option<ShapePreview> {
+        use crate::Tool;
+        let (sx, sy, dx, dy) = self.plane(self.mouse.start, end);
+        let r = |x, y, w, h| PreviewRect { x, y, w, h };
+        let (lx, hx, ly, hy) = (sx.min(dx), sx.max(dx), sy.min(dy), sy.max(dy));
+        let mut rects = Vec::new();
+        match self.tool? {
+            Tool::Line => {
+                for (x, y) in crate::brushes::line(sx, sy, dx, dy, false) {
+                    rects.push(r(x, y, 1, 1));
+                }
+            }
+            Tool::RectangleFilled => rects.push(r(lx, ly, hx - lx + 1, hy - ly + 1)),
+            Tool::RectangleOutline => {
+                rects.push(r(lx, ly, hx - lx, 1));
+                if hy > ly {
+                    rects.push(r(lx, hy, hx - lx, 1));
+                    rects.push(r(lx, ly, 1, hy - ly));
+                    rects.push(r(hx, ly, 1, hy - ly + 1));
+                }
+            }
+            Tool::EllipseOutline => {
+                for (x, y) in ellipse_coords(sx, sy, dx, dy) {
+                    rects.push(r(x, y, 1, 1));
+                }
+            }
+            Tool::EllipseFilled => {
+                for pair in ellipse_coords(sx, sy, dx, dy).chunks(2) {
+                    let (a, b) = (pair[0], pair[1]);
+                    rects.push(r(a.0.min(b.0), a.1, (b.0 - a.0).abs(), 1));
+                }
+            }
+            _ => return None,
+        }
+        rects.retain(|q| q.w > 0 && q.h > 0);
+        if rects.is_empty() {
+            return None;
+        }
+        rects.sort();
+        let color = if self.shape_clear {
+            0
+        } else if self.mouse.button == crate::Button::Left {
+            self.colors.fg
+        } else {
+            self.colors.bg
+        };
+        Some(ShapePreview {
+            half_block: self.mode == Mode::HalfBlock,
+            color,
+            rects,
+        })
+    }
+
     /// One line segment in the current mode and colours, exactly as the shape tools apply it.
     /// In half-block mode the coordinates are half rows; otherwise cell rows.
     fn segment(&mut self, p: Press, sx: i64, sy: i64, dx: i64, dy: i64) {
