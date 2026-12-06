@@ -23,7 +23,8 @@ converter, a server and a WebAssembly build.
 | `formats`, CLI (`moebius2`) | Format dispatch by extension and a command-line tool: `convert` between ANSI / BIN / XBin / Ctrl-A / `.mob` / PNG, and `info` |
 | `icy`, `zstd` | IcyDraw reader (v0 and v1 layouts) with a dependency-free Zstandard decoder (checked on 56 frames from node's zstd, checksums verified); 24 generated `.icy` files match the JS reader |
 | `ansimation` | ESC[2J-separated frame detection and the stream writer with all reveal effects (instant, wipes, diagonal, starburst, scramble, checkerboard, inchworm, diff frames); 10 detection cases and 31 byte-exact streams match the JS |
-| APNG export, `.icy` writing | not yet |
+| `png` APNG | `.apng` export: blink-off and blink-on frames, 300 ms each, looping (as the app's export); validated structurally and with ffprobe |
+| `.icy` writing | not planned: the legacy app has no writer either |
 
 ## Target platforms
 
@@ -96,6 +97,7 @@ Apache-2.0. See `LICENSE` and `NOTICE`.
 
 ```sh
 cargo run -p moebius2-cli -- convert art.ans art.png          # render
+cargo run -p moebius2-cli -- convert art.ans art.apng         # blinking animation
 cargo run -p moebius2-cli -- convert art.ans art.xb           # any supported format pair
 cargo run -p moebius2-cli -- convert --utf8 art.ans art.txt   # UTF-8 text
 cargo run -p moebius2-cli -- convert --columns 132 wide.ans out.ans

@@ -15,7 +15,7 @@ USAGE
 
 The format of each file comes from its extension:
   .ans (default)  ANSI           .bin  Binary Text       .xb   XBin
-  .msg            Ctrl-A         .mob  Moebius native    .png  image (output only)
+  .msg            Ctrl-A         .mob  Moebius native    .png/.apng  image (output only)
   .icy            IcyDraw (input only)
 
 CONVERT OPTIONS

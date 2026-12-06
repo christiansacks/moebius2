@@ -37,8 +37,7 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&zlib::crc32(&body).to_be_bytes());
 }
 
-/// Encode as an 8-bit RGBA PNG (Sub filter on every row).
-pub fn encode(img: &Image) -> Vec<u8> {
+fn filtered(img: &Image) -> Vec<u8> {
     let stride = img.width * 4;
     let mut raw = Vec::with_capacity((stride + 1) * img.height);
     for y in 0..img.height {
@@ -48,13 +47,59 @@ pub fn encode(img: &Image) -> Vec<u8> {
             raw.push(b.wrapping_sub(if i >= 4 { row[i - 4] } else { 0 }));
         }
     }
-    let mut out = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    raw
+}
+
+fn header(out: &mut Vec<u8>, img: &Image) {
+    out.extend_from_slice(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
     let mut ihdr = Vec::new();
     ihdr.extend_from_slice(&(img.width as u32).to_be_bytes());
     ihdr.extend_from_slice(&(img.height as u32).to_be_bytes());
     ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
-    chunk(&mut out, b"IHDR", &ihdr);
-    chunk(&mut out, b"IDAT", &zlib::compress(&raw));
+    chunk(out, b"IHDR", &ihdr);
+}
+
+/// Encode as an 8-bit RGBA PNG (Sub filter on every row).
+pub fn encode(img: &Image) -> Vec<u8> {
+    let mut out = Vec::new();
+    header(&mut out, img);
+    chunk(&mut out, b"IDAT", &zlib::compress(&filtered(img)));
+    chunk(&mut out, b"IEND", &[]);
+    out
+}
+
+/// Encode an animated PNG: the first frame is also the default image. `delays_ms` pairs with
+/// `frames`; all frames must share the first frame's size. Loops forever.
+pub fn encode_apng(frames: &[Image], delays_ms: &[u16]) -> Vec<u8> {
+    let first = &frames[0];
+    let mut out = Vec::new();
+    header(&mut out, first);
+    let mut actl = Vec::new();
+    actl.extend_from_slice(&(frames.len() as u32).to_be_bytes());
+    actl.extend_from_slice(&0u32.to_be_bytes());
+    chunk(&mut out, b"acTL", &actl);
+    let mut seq = 0u32;
+    for (i, img) in frames.iter().enumerate() {
+        let mut fctl = Vec::new();
+        fctl.extend_from_slice(&seq.to_be_bytes());
+        seq += 1;
+        fctl.extend_from_slice(&(first.width as u32).to_be_bytes());
+        fctl.extend_from_slice(&(first.height as u32).to_be_bytes());
+        fctl.extend_from_slice(&[0; 8]); // x and y offset
+        fctl.extend_from_slice(&delays_ms.get(i).copied().unwrap_or(100).to_be_bytes());
+        fctl.extend_from_slice(&1000u16.to_be_bytes());
+        fctl.extend_from_slice(&[0, 0]); // dispose none, blend source
+        chunk(&mut out, b"fcTL", &fctl);
+        let z = zlib::compress(&filtered(img));
+        if i == 0 {
+            chunk(&mut out, b"IDAT", &z);
+        } else {
+            let mut d = seq.to_be_bytes().to_vec();
+            seq += 1;
+            d.extend_from_slice(&z);
+            chunk(&mut out, b"fdAT", &d);
+        }
+    }
     chunk(&mut out, b"IEND", &[]);
     out
 }

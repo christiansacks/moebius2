@@ -204,6 +204,14 @@ pub fn export_png(doc: &Document) -> Vec<u8> {
     crate::png::encode(&render(doc, &font, mode))
 }
 
+/// The blink animation the legacy app exports: blink-off then blink-on, 300 ms each, looping.
+pub fn export_apng(doc: &Document) -> Vec<u8> {
+    let font = Font::for_document(doc);
+    let off = render(doc, &font, Mode::BlinkOff);
+    let on = render(doc, &font, Mode::BlinkOn);
+    crate::png::encode_apng(&[off, on], &[300, 300])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,6 +228,27 @@ mod tests {
             };
         }
         d
+    }
+
+    #[test]
+    fn apng_has_two_frames_and_a_valid_default_image() {
+        let d = doc_with(&[(65, 7, 9)], 1);
+        let bytes = export_apng(&d);
+        let font = Font::for_document(&d);
+        assert_eq!(
+            png::decode(&bytes).unwrap(),
+            render(&d, &font, Mode::BlinkOff)
+        );
+        let kinds: Vec<&[u8]> = bytes[8..]
+            .windows(4)
+            .filter(|w| matches!(*w, b"acTL" | b"fcTL" | b"IDAT" | b"fdAT"))
+            .collect();
+        assert_eq!(kinds, [&b"acTL"[..], b"fcTL", b"IDAT", b"fcTL", b"fdAT"]);
+        let at = bytes.windows(4).position(|w| w == b"fdAT").unwrap();
+        let len = u32::from_be_bytes(bytes[at - 4..at].try_into().unwrap()) as usize;
+        let z = &bytes[at + 8..at + 4 + len];
+        let raw = crate::zlib::decompress(z, 1 << 20).unwrap();
+        assert_eq!(raw.len(), (font.width * 4 + 1) * font.height);
     }
 
     #[test]

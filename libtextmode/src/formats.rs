@@ -13,6 +13,7 @@ pub enum Format {
     Mob,
     Icy,
     Png,
+    Apng,
 }
 
 impl Format {
@@ -29,6 +30,7 @@ impl Format {
             Some("xb") => Format::XBin,
             Some("msg") => Format::CtrlA,
             Some("png") => Format::Png,
+            Some("apng") => Format::Apng,
             _ => Format::Ansi,
         }
     }
@@ -67,7 +69,9 @@ pub fn read(bytes: &[u8], format: Format, columns: Option<usize>) -> Result<Docu
             None => ansi::parse(bytes, &ansi::ParseOptions { columns }),
         },
         Format::Icy => icy::parse(bytes)?,
-        Format::Png => return Err(FormatError("PNG images cannot be opened as artwork".into())),
+        Format::Png | Format::Apng => {
+            return Err(FormatError("PNG images cannot be opened as artwork".into()))
+        }
     };
     if doc.extended_colors.is_none() {
         doc.extended_colors = Some(doc.has_extended_colors());
@@ -93,6 +97,7 @@ pub fn write(
         Format::CtrlA => Ok(ctrla::encode(doc, options)),
         Format::Ansi => Ok(ansi_encode::encode(doc, options)),
         Format::Png => Ok(render::export_png(doc)),
+        Format::Apng => Ok(render::export_apng(doc)),
         Format::Icy => Err(FormatError(
             ".icy files can be read but not written yet".into(),
         )),
