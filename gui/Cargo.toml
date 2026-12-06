@@ -1,0 +1,19 @@
+[package]
+name = "moebius2-gui"
+description = "Look-and-feel mock-up of the Moebius2 editor window in egui (not part of the main workspace)"
+version = "0.0.1"
+edition = "2021"
+license = "Apache-2.0"
+
+# A separate workspace on purpose: the GUI toolkit brings many dependencies, and the main
+# workspace (libtextmode, cli, wasm, server) stays dependency-free.
+[workspace]
+
+[dependencies]
+eframe = "0.38"
+libtextmode = { path = "../libtextmode" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

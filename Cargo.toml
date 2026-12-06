@@ -1,6 +1,7 @@
 [workspace]
 members = ["libtextmode", "cli", "wasm", "server"]
 resolver = "2"
+exclude = ["gui"]
 
 [workspace.package]
 edition = "2021"
