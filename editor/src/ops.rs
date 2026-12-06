@@ -282,6 +282,40 @@ impl Editor {
         self.undo.push(chunk);
     }
 
+    /// Change the canvas size, keeping the top-left overlap. Alone, it can be undone; while
+    /// collaborating the undo history is dropped and the new size is announced instead.
+    pub fn resize(&mut self, columns: usize, rows: usize) {
+        if self.collab.is_none() {
+            let blocks = e::get_all_blocks(&self.doc);
+            self.push_chunk(Chunk::Resize(blocks));
+        } else {
+            self.reset_undos();
+        }
+        if self.doc.layers.len() > 1 {
+            let (old_columns, old_rows) = (self.doc.columns, self.doc.rows);
+            for layer in &mut self.doc.layers {
+                let mut data = vec![None; columns * rows];
+                for y in 0..old_rows.min(rows) {
+                    for x in 0..old_columns.min(columns) {
+                        data[y * columns + x] = layer.data[y * old_columns + x];
+                    }
+                }
+                layer.data = data;
+            }
+            self.doc.columns = columns;
+            self.doc.rows = rows;
+            let extended = self.doc.extended_colors.unwrap_or(false);
+            self.doc.data =
+                libtextmode::layers::composite_layers(&self.doc.layers, columns, rows, extended);
+        } else {
+            e::resize_canvas(&mut self.doc, columns, rows);
+        }
+        self.pending_renders += 1;
+        if let Some(c) = self.collab.as_mut() {
+            c.set_canvas_size(columns, rows);
+        }
+    }
+
     pub fn insert_row(&mut self, y: usize) {
         if self.collaborating {
             return;

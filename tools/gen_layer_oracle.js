@@ -44,6 +44,7 @@ async function scenario(seed) {
         const [name, a, b, c, d, e] = op;
         switch (name) {
             case "draw": doc.start_undo(); doc.change_data(a, b, c, d, e, undefined, undefined, true, {}); break;
+            case "resize": doc.resize(a, b); if (doc.layers.length > 1) doc.undo_history.reset_undos(); break;
             case "undo": doc.undo(); break;
             case "redo": doc.redo(); break;
             case "add_layer": doc.add_layer(a); break;
@@ -82,7 +83,8 @@ async function scenario(seed) {
         const li = () => ri(nl);
         const k = ri(100);
         let op;
-        if (k < 18) op = ["draw", ri(columns), ri(rows), pick(CODES), ri(16), ri(16)];
+        if (k < 18) op = ["draw", ri(doc.columns), ri(doc.rows), pick(CODES), ri(16), ri(16)];
+        else if (!anim && r() < 0.07) op = ["resize", 1 + ri(6), 1 + ri(5)];
         else if (k < 22) op = [pick(["undo", "redo"])];
         else if (k < 28) op = ["add_layer", r() < 0.5 ? null : pick(["Ink", "Shade", "x"])];
         else if (k < 31) op = ["duplicate"];

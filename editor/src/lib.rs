@@ -247,6 +247,17 @@ impl Editor {
                 x,
                 blocks: e::insert_column(&mut self.doc, x, Some(&blocks)),
             },
+            Chunk::Resize(blocks) => {
+                let before = e::get_all_blocks(&self.doc);
+                self.doc.columns = blocks.columns;
+                self.doc.rows = blocks.rows;
+                self.doc.data = blocks.data;
+                if self.doc.layers.len() == 1 {
+                    self.doc.layers[0].data = self.doc.data.iter().map(|b| Some(*b)).collect();
+                }
+                self.pending_renders += 1;
+                Chunk::Resize(before)
+            }
             Chunk::ScrollUp => {
                 e::scroll_canvas_down(&mut self.doc);
                 Chunk::ScrollDown

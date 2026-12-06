@@ -23,10 +23,24 @@ pub(crate) struct UndoCell {
 #[derive(Debug, Clone)]
 pub(crate) enum Chunk {
     Individual(Vec<UndoCell>),
-    InsertRow { y: usize, blocks: Vec<Block> },
-    DeleteRow { y: usize, blocks: Vec<Block> },
-    InsertColumn { x: usize, blocks: Vec<Block> },
-    DeleteColumn { x: usize, blocks: Vec<Block> },
+    InsertRow {
+        y: usize,
+        blocks: Vec<Block>,
+    },
+    DeleteRow {
+        y: usize,
+        blocks: Vec<Block>,
+    },
+    InsertColumn {
+        x: usize,
+        blocks: Vec<Block>,
+    },
+    DeleteColumn {
+        x: usize,
+        blocks: Vec<Block>,
+    },
+    /// The whole canvas as it was before a resize.
+    Resize(libtextmode::document::Blocks),
     ScrollUp,
     ScrollDown,
     ScrollLeft,

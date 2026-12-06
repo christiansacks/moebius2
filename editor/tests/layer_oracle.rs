@@ -184,6 +184,12 @@ fn layer_sessions_match_legacy_doc() {
                         Default::default(),
                     );
                 }
+                "resize" => {
+                    ed.resize(num(&a[0]) as usize, num(&a[1]) as usize);
+                    if ed.layer_count() > 1 {
+                        ed.reset_undos();
+                    }
+                }
                 "undo" => ed.undo(),
                 "redo" => ed.redo(),
                 "add_layer" => ed.add_layer(a[0].as_str()),
