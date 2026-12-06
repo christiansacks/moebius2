@@ -1817,11 +1817,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "moebius2-editor"
+version = "0.2.0"
+dependencies = [
+ "libtextmode",
+]
+
+[[package]]
 name = "moebius2-gui"
 version = "0.0.1"
 dependencies = [
  "eframe",
  "libtextmode",
+ "moebius2-editor",
 ]
 
 [[package]]

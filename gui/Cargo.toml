@@ -1,6 +1,6 @@
 [package]
 name = "moebius2-gui"
-description = "Look-and-feel mock-up of the Moebius2 editor window in egui (not part of the main workspace)"
+description = "The Moebius2 editor window in egui, driving the moebius2-editor engine (not part of the main workspace)"
 version = "0.0.1"
 edition = "2021"
 license = "Apache-2.0"
@@ -12,6 +12,7 @@ license = "Apache-2.0"
 [dependencies]
 eframe = "0.38"
 libtextmode = { path = "../libtextmode" }
+moebius2-editor = { path = "../editor" }
 
 [profile.release]
 opt-level = 3

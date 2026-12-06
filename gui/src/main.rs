@@ -1,16 +1,20 @@
-//! A look-and-feel mock-up of the Moebius2 editor window, to judge how egui feels next to the
-//! Electron client. Layout, sizes and colours follow `app/css/document.css` and `global.css`.
-//! Drawing is deliberately minimal (brush paints one character per cell) so the canvas can be
-//! judged for speed and feel; nothing here is the real editor.
+//! The Moebius² editor window. All editing behaviour lives in `moebius2-editor` (tested against
+//! the legacy JavaScript); this file only turns egui input into editor calls and draws the result.
+//! Layout, sizes and colours follow `app/css/document.css` and `global.css`.
+
+mod input;
 
 use eframe::egui::{
     self, Align, Color32, ColorImage, FontData, FontDefinitions, FontFamily, FontId, Layout, Pos2,
     Rect, RichText, Sense, Stroke, TextureHandle, TextureOptions, Vec2,
 };
-use libtextmode::document::{Block, Document};
+use libtextmode::document::{Block, Document, EncodeOptions, PaletteKind, BLANK};
 use libtextmode::formats::{self, Format};
+use libtextmode::json::Value;
 use libtextmode::{png, render};
+use moebius2_editor::{CursorMode, Editor, Mode, PointerOutcome, Session, Tool};
 use std::path::Path;
+use std::time::Instant;
 
 // ---- colours from the app's CSS ----
 const DARK_MID: Color32 = Color32::from_rgb(41, 44, 51); // --dark-mid-color
@@ -23,56 +27,91 @@ const SIDEBAR: f32 = 48.0;
 const TOOLBAR: f32 = 48.0;
 const STATUSBAR: f32 = 22.0;
 const PREVIEW: f32 = 300.0;
-const LAYERS_PANEL: f32 = 250.0;
 
 const SAMPLE: &[u8] = include_bytes!("../assets/sample.ans");
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tool {
-    Select,
-    Brush,
-    Shifter,
-    Line,
-    Rectangle,
-    Shading,
-    Fill,
-    Sample,
-    Text,
-    Move,
-}
-
-const TOOLS: [(Tool, &str); 10] = [
-    (Tool::Select, "Selection"),
-    (Tool::Brush, "Freehand"),
-    (Tool::Shifter, "Character brush"),
-    (Tool::Line, "Line"),
-    (Tool::Rectangle, "Rectangle"),
-    (Tool::Shading, "Shading brush"),
-    (Tool::Fill, "Fill"),
-    (Tool::Sample, "Sample"),
-    (Tool::Text, "Text / TDF"),
-    (Tool::Move, "Move"),
+/// The legacy defaults (`prefs.js`): twenty sets of twelve characters.
+const DEFAULT_FKEYS: [[u8; 12]; 20] = [
+    [218, 191, 192, 217, 196, 179, 195, 180, 193, 194, 32, 32],
+    [201, 187, 200, 188, 205, 186, 204, 185, 202, 203, 32, 32],
+    [213, 184, 212, 190, 205, 179, 198, 181, 207, 209, 32, 32],
+    [214, 183, 211, 189, 196, 186, 199, 182, 208, 210, 32, 32],
+    [197, 206, 216, 215, 232, 232, 155, 156, 153, 239, 32, 32],
+    [176, 177, 178, 219, 223, 220, 221, 222, 254, 250, 32, 32],
+    [1, 2, 3, 4, 5, 6, 240, 14, 15, 32, 32, 32],
+    [24, 25, 30, 31, 16, 17, 18, 29, 20, 21, 32, 32],
+    [174, 175, 242, 243, 169, 170, 253, 246, 171, 172, 32, 32],
+    [227, 241, 244, 245, 234, 157, 228, 248, 251, 252, 32, 32],
+    [224, 225, 226, 229, 230, 231, 235, 236, 237, 238, 32, 32],
+    [128, 135, 165, 164, 152, 159, 247, 249, 173, 168, 32, 32],
+    [131, 132, 133, 160, 166, 134, 142, 143, 145, 146, 32, 32],
+    [136, 137, 138, 130, 144, 140, 139, 141, 161, 158, 32, 32],
+    [147, 148, 149, 162, 167, 150, 129, 151, 163, 154, 32, 32],
+    [47, 92, 40, 41, 123, 125, 91, 93, 96, 39, 32, 32],
+    [32; 12],
+    [32; 12],
+    [32; 12],
+    [32; 12],
 ];
 
+const TOOLS: [(Tool, &str, &str); 10] = [
+    (Tool::Select, "Selection", "▭"),
+    (Tool::Brush, "Freehand", "✎"),
+    (Tool::Shifter, "Character brush", "▒"),
+    (Tool::Line, "Line", "╱"),
+    (Tool::RectangleOutline, "Rectangle outline", "▢"),
+    (Tool::RectangleFilled, "Filled rectangle", "■"),
+    (Tool::EllipseOutline, "Ellipse outline", "◯"),
+    (Tool::EllipseFilled, "Filled ellipse", "●"),
+    (Tool::Fill, "Fill", "▼"),
+    (Tool::Sample, "Sample", "◉"),
+];
+
+const MODES: [(Mode, &str); 6] = [
+    (Mode::HalfBlock, "Half block"),
+    (Mode::CustomBlock, "Custom block"),
+    (Mode::ShadingBlock, "Shading block"),
+    (Mode::ReplaceColor, "Replace colour"),
+    (Mode::Blink, "Blink"),
+    (Mode::Colorize, "Colorize"),
+];
+
+type Deferred = Box<dyn FnOnce(&mut App)>;
+
+enum Dialog {
+    None,
+    Open(String),
+    SaveAs(String),
+    Connect {
+        server: String,
+        nick: String,
+        group: String,
+        pass: String,
+    },
+    ConfirmFill,
+    Message(String),
+}
+
 struct App {
-    doc: Document,
+    ed: Editor,
     font: render::Font,
     canvas: TextureHandle,
+    clip_tex: TextureHandle,
     fkeys: TextureHandle,
     icons: Vec<(Tool, TextureHandle)>,
-    dirty: bool,
-    tool: Tool,
-    fg: u8,
-    bg: u8,
-    fkey_set: usize,
-    fkey_char: usize,
-    zoom: f32,
-    hover: Option<(usize, usize)>,
     palette: [Color32; 16],
+    hash: u64,
+    zoom: f32,
+    path: Option<String>,
+    dialog: Dialog,
+    session: Option<Session>,
     chat_input: String,
-    blend: usize,
-    opacity: f32,
+    chat_log: Vec<(String, String, String)>,
+    start: Instant,
+    input: input::PointerState,
     last_paint_ms: f32,
+    fkeys_key: (u8, u8, usize),
+    canvas_rect: Rect,
 }
 
 fn color_image(img: &png::Image) -> ColorImage {
@@ -96,8 +135,14 @@ fn install_fonts(ctx: &egui::Context) {
     for path in candidates {
         if let Ok(bytes) = std::fs::read(path) {
             let mut fonts = FontDefinitions::default();
-            fonts.font_data.insert("ui".into(), FontData::from_owned(bytes).into());
-            fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "ui".into());
+            fonts
+                .font_data
+                .insert("ui".into(), FontData::from_owned(bytes).into());
+            fonts
+                .families
+                .entry(FontFamily::Proportional)
+                .or_default()
+                .insert(0, "ui".into());
             ctx.set_fonts(fonts);
             return;
         }
@@ -122,10 +167,45 @@ fn install_style(ctx: &egui::Context) {
     ctx.global_style_mut(|s| {
         s.spacing.item_spacing = Vec2::new(6.0, 4.0);
         s.spacing.button_padding = Vec2::new(8.0, 3.0);
-        s.text_styles.insert(egui::TextStyle::Body, FontId::proportional(12.0));
-        s.text_styles.insert(egui::TextStyle::Button, FontId::proportional(12.0));
-        s.text_styles.insert(egui::TextStyle::Small, FontId::proportional(11.0));
+        s.text_styles
+            .insert(egui::TextStyle::Body, FontId::proportional(12.0));
+        s.text_styles
+            .insert(egui::TextStyle::Button, FontId::proportional(12.0));
+        s.text_styles
+            .insert(egui::TextStyle::Small, FontId::proportional(11.0));
     });
+}
+
+fn load_document(path: &str) -> Result<Document, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    formats::read(&bytes, Format::from_path(Path::new(path)), None).map_err(|e| e.to_string())
+}
+
+fn doc_hash(doc: &Document) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    let mut put = |v: u64| {
+        h ^= v;
+        h = h.wrapping_mul(0x100000001b3);
+    };
+    put(doc.columns as u64);
+    put(doc.rows as u64);
+    put(u64::from(doc.ice_colors));
+    put(u64::from(doc.use_9px_font));
+    for b in doc.font_name.bytes() {
+        put(u64::from(b));
+    }
+    for b in &doc.data {
+        put(u64::from(b.code) | u64::from(b.fg) << 8 | u64::from(b.bg) << 16);
+        put(b.fg_rgb.map_or(0, |c| {
+            1 + (u64::from(c.r) << 8 | u64::from(c.g) << 16 | u64::from(c.b) << 24)
+        }));
+        put(b.bg_rgb.map_or(0, |c| {
+            1 + (u64::from(c.r) << 8 | u64::from(c.g) << 16 | u64::from(c.b) << 24)
+        }));
+        put(u64::from(b.fg_idx.unwrap_or(u32::MAX)) << 32 | u64::from(b.bg_idx.unwrap_or(u32::MAX)));
+    }
+    put(u64::from(doc.palette == PaletteKind::C64));
+    h
 }
 
 impl App {
@@ -134,120 +214,264 @@ impl App {
         install_fonts(ctx);
         install_style(ctx);
         let doc = match std::env::args().nth(1) {
-            Some(path) => {
-                let bytes = std::fs::read(&path).expect("cannot read file");
-                formats::read(&bytes, Format::from_path(Path::new(&path)), None).expect("cannot open file")
-            }
+            Some(path) => load_document(&path).expect("cannot open file"),
             None => formats::read(SAMPLE, Format::Ansi, None).expect("sample"),
         };
-        let font = render::Font::for_document(&doc);
-        let canvas = ctx.load_texture("canvas", ColorImage::example(), TextureOptions::NEAREST);
-        let fkeys = ctx.load_texture("fkeys", ColorImage::example(), TextureOptions::NEAREST);
+        let path = std::env::args().nth(1);
+        let mut ed = Editor::new(doc);
+        ed.fkey_sets = DEFAULT_FKEYS.to_vec();
+        ed.change_fkeys(5);
+        ed.start_tool(Tool::Select);
+        let font = render::Font::for_document(&ed.doc);
+        let tex =
+            |name: &str| ctx.load_texture(name, ColorImage::example(), TextureOptions::NEAREST);
         let icons = [
-            (Tool::Select, "select"),
-            (Tool::Brush, "brush"),
-            (Tool::Shifter, "shifter"),
-            (Tool::Line, "line"),
-            (Tool::Rectangle, "rectangle"),
-            (Tool::Fill, "fill"),
-            (Tool::Sample, "sample"),
+            (
+                Tool::Select,
+                include_bytes!("../assets/icons/select.png").as_slice(),
+            ),
+            (
+                Tool::Brush,
+                include_bytes!("../assets/icons/brush.png").as_slice(),
+            ),
+            (
+                Tool::Shifter,
+                include_bytes!("../assets/icons/shifter.png").as_slice(),
+            ),
+            (
+                Tool::Line,
+                include_bytes!("../assets/icons/line.png").as_slice(),
+            ),
+            (
+                Tool::RectangleOutline,
+                include_bytes!("../assets/icons/rectangle.png").as_slice(),
+            ),
+            (
+                Tool::EllipseOutline,
+                include_bytes!("../assets/icons/ellipse.png").as_slice(),
+            ),
+            (
+                Tool::Fill,
+                include_bytes!("../assets/icons/fill.png").as_slice(),
+            ),
+            (
+                Tool::Sample,
+                include_bytes!("../assets/icons/sample.png").as_slice(),
+            ),
         ]
         .into_iter()
-        .map(|(t, n)| {
-            let bytes: &[u8] = match n {
-                "select" => include_bytes!("../assets/icons/select.png"),
-                "brush" => include_bytes!("../assets/icons/brush.png"),
-                "shifter" => include_bytes!("../assets/icons/shifter.png"),
-                "line" => include_bytes!("../assets/icons/line.png"),
-                "rectangle" => include_bytes!("../assets/icons/rectangle.png"),
-                "fill" => include_bytes!("../assets/icons/fill.png"),
-                _ => include_bytes!("../assets/icons/sample.png"),
-            };
-            (t, load_icon(ctx, n, bytes))
-        })
+        .map(|(t, b)| (t, load_icon(ctx, "icon", b)))
         .collect();
-        let pal = render::display_palette(&doc);
-        let mut palette = [Color32::BLACK; 16];
-        for (i, c) in pal.iter().enumerate() {
-            palette[i] = Color32::from_rgb(c.r, c.g, c.b);
-        }
-        let mut app = App {
-            doc,
+        App {
+            ed,
             font,
-            canvas,
-            fkeys,
+            canvas: tex("canvas"),
+            clip_tex: tex("clip"),
+            fkeys: tex("fkeys"),
             icons,
-            dirty: true,
-            tool: Tool::Select,
-            fg: 7,
-            bg: 0,
-            fkey_set: 6,
-            fkey_char: 0,
-            zoom: 1.25,
-            hover: None,
-            palette,
+            palette: [Color32::BLACK; 16],
+            hash: 0,
+            zoom: 1.0,
+            path,
+            dialog: Dialog::None,
+            session: None,
             chat_input: String::new(),
-            blend: 0,
-            opacity: 100.0,
+            chat_log: Vec::new(),
+            start: Instant::now(),
+            input: input::PointerState::default(),
             last_paint_ms: 0.0,
-        };
-        app.refresh_fkeys();
-        app
+            fkeys_key: (255, 255, usize::MAX),
+            canvas_rect: Rect::ZERO,
+        }
     }
 
-    fn mode(&self) -> render::Mode {
-        if self.doc.ice_colors {
+    fn render_mode(&self) -> render::Mode {
+        if self.ed.doc.ice_colors {
             render::Mode::Ice
         } else {
             render::Mode::BlinkOff
         }
     }
 
-    fn refresh_canvas(&mut self) {
-        let t = std::time::Instant::now();
-        let img = render::render(&self.doc, &self.font, self.mode());
-        self.canvas.set(color_image(&img), TextureOptions::NEAREST);
-        self.last_paint_ms = t.elapsed().as_secs_f32() * 1000.0;
-        self.dirty = false;
+    /// Redraw the canvas texture when the document changed.
+    fn refresh(&mut self) {
+        let h = doc_hash(&self.ed.doc);
+        if h != self.hash {
+            self.hash = h;
+            let t = Instant::now();
+            self.font = render::Font::for_document(&self.ed.doc);
+            let img = render::render(&self.ed.doc, &self.font, self.render_mode());
+            self.canvas.set(color_image(&img), TextureOptions::NEAREST);
+            let pal = render::display_palette(&self.ed.doc);
+            for (i, c) in pal.iter().enumerate() {
+                self.palette[i] = Color32::from_rgb(c.r, c.g, c.b);
+            }
+            self.last_paint_ms = t.elapsed().as_secs_f32() * 1000.0;
+            self.fkeys_key.2 = usize::MAX;
+        }
+        let key = (self.ed.colors.fg, self.ed.colors.bg, self.ed.fkey_index);
+        if key != self.fkeys_key {
+            self.fkeys_key = key;
+            let mut d = Document::new(12, 1);
+            d.palette = self.ed.doc.palette;
+            for (i, &code) in self.ed.fkeys.iter().enumerate() {
+                d.data[i] = Block {
+                    code,
+                    fg: self.ed.colors.fg,
+                    bg: self.ed.colors.bg,
+                    ..BLANK
+                };
+            }
+            let img = render::render(&d, &self.font, render::Mode::Ice);
+            self.fkeys.set(color_image(&img), TextureOptions::NEAREST);
+        }
     }
 
-    const FKEY_CHARS: [u8; 12] = [176, 177, 178, 219, 223, 220, 221, 222, 254, 250, 32, 32];
-
-    fn refresh_fkeys(&mut self) {
-        let mut d = Document::new(12, 1);
-        for (i, &code) in Self::FKEY_CHARS.iter().enumerate() {
-            d.data[i] = Block { code, fg: self.fg, bg: self.bg, ..d.data[i] };
+    fn open_path(&mut self, path: &str) {
+        match load_document(path) {
+            Ok(doc) => {
+                self.session = None;
+                let mut ed = Editor::new(doc);
+                ed.fkey_sets = DEFAULT_FKEYS.to_vec();
+                ed.change_fkeys(self.ed.fkey_index);
+                ed.colors = self.ed.colors;
+                ed.mode = self.ed.mode;
+                ed.start_tool(Tool::Select);
+                self.ed = ed;
+                self.path = Some(path.to_string());
+                self.hash = 0;
+            }
+            Err(e) => self.dialog = Dialog::Message(format!("Could not open {path}: {e}")),
         }
-        let img = render::render(&d, &self.font, render::Mode::Ice);
-        self.fkeys.set(color_image(&img), TextureOptions::NEAREST);
+    }
+
+    fn save_path(&mut self, path: &str) {
+        let options = EncodeOptions {
+            date: formats::today(),
+            ..Default::default()
+        };
+        let result = formats::write(&self.ed.doc, Format::from_path(Path::new(path)), &options)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| std::fs::write(path, bytes).map_err(|e| e.to_string()));
+        match result {
+            Ok(()) => self.path = Some(path.to_string()),
+            Err(e) => self.dialog = Dialog::Message(format!("Could not save {path}: {e}")),
+        }
+    }
+
+    /// Run the collaboration client for one turn and turn its notifications into chat lines.
+    fn pump_network(&mut self) {
+        let now = self.start.elapsed().as_millis() as u64;
+        if let Some(s) = self.session.as_mut() {
+            s.pump(&mut self.ed, now);
+        }
+        for note in self.ed.take_notes() {
+            let text = |i: usize| match note.args.get(i) {
+                Some(Value::Str(s)) => s.clone(),
+                Some(Value::Num(n)) => n.to_string(),
+                _ => String::new(),
+            };
+            match note.name.as_str() {
+                "chat.chat" => {
+                    self.chat_log
+                        .push((text(4), format!("{} <{}>", text(1), text(2)), text(3)))
+                }
+                "chat.join" => self.chat_log.push((
+                    String::new(),
+                    String::new(),
+                    format!("{} has joined", text(1)),
+                )),
+                "chat.leave" => {
+                    self.chat_log
+                        .push((String::new(), String::new(), "Someone has left".into()))
+                }
+                "doc.connected" => {
+                    self.chat_log
+                        .push((String::new(), String::new(), "Connected".into()))
+                }
+                "doc.disconnected" => {
+                    self.chat_log
+                        .push((String::new(), String::new(), "Disconnected".into()))
+                }
+                "doc.unable_to_connect" => {
+                    self.dialog = Dialog::Message("Unable to connect to the server.".into())
+                }
+                _ => {}
+            }
+        }
     }
 
     fn menu_bar(&mut self, ui: &mut egui::Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| {
-                let _ = ui.button("New");
-                let _ = ui.button("Open…");
-                let _ = ui.button("Save");
+                if ui.button("Open…").clicked() {
+                    self.dialog = Dialog::Open(self.path.clone().unwrap_or_default());
+                    ui.close();
+                }
+                if ui.button("Save").clicked() {
+                    match self.path.clone() {
+                        Some(p) => self.save_path(&p),
+                        None => self.dialog = Dialog::SaveAs(String::new()),
+                    }
+                    ui.close();
+                }
+                if ui.button("Save As…").clicked() {
+                    self.dialog = Dialog::SaveAs(self.path.clone().unwrap_or_default());
+                    ui.close();
+                }
                 ui.separator();
                 if ui.button("Quit").clicked() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             });
             ui.menu_button("Edit", |ui| {
-                let _ = ui.button("Undo");
-                let _ = ui.button("Redo");
+                if ui
+                    .add_enabled(self.ed.can_undo(), egui::Button::new("Undo"))
+                    .clicked()
+                {
+                    self.ed.undo();
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(self.ed.can_redo(), egui::Button::new("Redo"))
+                    .clicked()
+                {
+                    self.ed.redo();
+                    ui.close();
+                }
                 ui.separator();
-                let _ = ui.button("Cut");
-                let _ = ui.button("Copy");
-                let _ = ui.button("Paste");
+                if ui.button("Cut").clicked() {
+                    self.ed.cut();
+                    ui.close();
+                }
+                if ui.button("Copy").clicked() {
+                    self.ed.copy();
+                    ui.close();
+                }
+                if ui.button("Paste").clicked() {
+                    if let Some(c) = self.ed.clipboard.clone() {
+                        self.ed.paste(&c);
+                    }
+                    ui.close();
+                }
+                if ui.button("Select All").clicked() {
+                    self.ed.select_all();
+                    ui.close();
+                }
             });
             ui.menu_button("Selection", |ui| {
-                let _ = ui.button("Select All");
-                let _ = ui.button("Flip Horizontal");
-            });
-            ui.menu_button("Colors", |ui| {
-                let _ = ui.button("Next Foreground Color");
-                let _ = ui.button("Previous Foreground Color");
+                if ui.button("Flip Horizontal").clicked() {
+                    self.ed.op_flip_x();
+                    ui.close();
+                }
+                if ui.button("Flip Vertical").clicked() {
+                    self.ed.op_flip_y();
+                    ui.close();
+                }
+                if ui.button("Rotate").clicked() {
+                    self.ed.op_rotate();
+                    ui.close();
+                }
             });
             ui.menu_button("View", |ui| {
                 if ui.button("Zoom In").clicked() {
@@ -260,20 +484,16 @@ impl App {
                     self.zoom = 1.0;
                 }
             });
-            ui.menu_button("Layer", |ui| {
-                let _ = ui.button("New Layer");
-            });
-            ui.menu_button("Font", |ui| {
-                let _ = ui.button("IBM VGA");
-            });
             ui.menu_button("Network", |ui| {
-                let _ = ui.button("Connect to Server…");
-            });
-            ui.menu_button("Debug", |ui| {
-                let _ = ui.button("Toggle Developer Tools");
-            });
-            ui.menu_button("Help", |ui| {
-                let _ = ui.button("About Moebius²");
+                if ui.button("Connect to Server…").clicked() {
+                    self.dialog = Dialog::Connect {
+                        server: "localhost".into(),
+                        nick: String::new(),
+                        group: String::new(),
+                        pass: String::new(),
+                    };
+                    ui.close();
+                }
             });
         });
     }
@@ -281,12 +501,22 @@ impl App {
     /// 48 px sidebar: colour swatch, 2x8 palette, tool column.
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
-        // foreground / background swatch (the top-left corner of the window)
         let (rect, _) = ui.allocate_exact_size(Vec2::new(SIDEBAR, TOOLBAR), Sense::hover());
         let p = ui.painter();
-        p.rect_filled(Rect::from_min_size(rect.min + Vec2::new(10.0, 12.0), Vec2::splat(24.0)).translate(Vec2::new(8.0, 8.0)), 0.0, self.palette[usize::from(self.bg)]);
-        p.rect_filled(Rect::from_min_size(rect.min + Vec2::new(4.0, 4.0), Vec2::splat(24.0)), 0.0, self.palette[usize::from(self.fg)]);
-        // palette: two columns, row r holds colour r and r+8
+        let (fg, bg) = (
+            usize::from(self.ed.colors.fg) & 15,
+            usize::from(self.ed.colors.bg) & 15,
+        );
+        p.rect_filled(
+            Rect::from_min_size(rect.min + Vec2::new(18.0, 20.0), Vec2::splat(24.0)),
+            0.0,
+            self.palette[bg],
+        );
+        p.rect_filled(
+            Rect::from_min_size(rect.min + Vec2::new(4.0, 4.0), Vec2::splat(24.0)),
+            0.0,
+            self.palette[fg],
+        );
         for r in 0..8usize {
             ui.horizontal(|ui| {
                 for c in 0..2usize {
@@ -294,151 +524,196 @@ impl App {
                     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
                     ui.painter().rect_filled(rect, 0.0, self.palette[idx]);
                     if resp.clicked() {
-                        self.fg = idx as u8;
-                        self.refresh_fkeys();
+                        self.ed.colors.fg = idx as u8;
+                        self.ed.colors.fg_rgb = None;
+                        self.ed.colors.fg_idx = None;
                     }
                     if resp.secondary_clicked() {
-                        self.bg = idx as u8;
-                        self.refresh_fkeys();
+                        self.ed.colors.bg = idx as u8;
+                        self.ed.colors.bg_rgb = None;
+                        self.ed.colors.bg_idx = None;
                     }
                 }
             });
         }
         ui.add_space(6.0);
-        for (tool, name) in TOOLS {
-            let (rect, resp) = ui.allocate_exact_size(Vec2::new(SIDEBAR, 36.0), Sense::click());
-            if self.tool == tool {
-                ui.painter().rect_filled(rect, 0.0, Color32::from_black_alpha(160));
+        for (tool, name, glyph) in TOOLS {
+            let (rect, resp) = ui.allocate_exact_size(Vec2::new(SIDEBAR, 34.0), Sense::click());
+            if self.ed.tool == Some(tool) {
+                ui.painter()
+                    .rect_filled(rect, 0.0, Color32::from_black_alpha(160));
             } else if resp.hovered() {
-                ui.painter().rect_filled(rect, 0.0, Color32::from_white_alpha(20));
+                ui.painter()
+                    .rect_filled(rect, 0.0, Color32::from_white_alpha(20));
             }
-            let icon = Rect::from_center_size(rect.center(), Vec2::splat(24.0));
             if let Some((_, tex)) = self.icons.iter().find(|(t, _)| *t == tool) {
-                ui.painter().image(tex.id(), icon, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                let icon = Rect::from_center_size(rect.center(), Vec2::splat(24.0));
+                ui.painter().image(
+                    tex.id(),
+                    icon,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
             } else {
-                match tool {
-                    Tool::Text => {
-                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Aa", FontId::proportional(17.0), TEXT);
-                    }
-                    Tool::Shading => {
-                        ui.painter().circle_stroke(icon.center(), 10.0, Stroke::new(2.0, TEXT));
-                        ui.painter().circle_filled(icon.center() + Vec2::new(-3.0, 0.0), 7.0, TEXT);
-                    }
-                    _ => {
-                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "✥", FontId::proportional(18.0), Color32::from_gray(110));
-                    }
-                }
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    glyph,
+                    FontId::proportional(18.0),
+                    TEXT,
+                );
             }
             if resp.on_hover_text(name).clicked() {
-                self.tool = tool;
+                self.ed.start_tool(tool);
             }
         }
     }
 
-    /// F-key strip: "F1:" label with the character it draws, then the character-set switcher.
+    /// Mode selector, brush size and the F-key strip with its character-set switcher.
     fn fkey_bar(&mut self, ui: &mut egui::Ui) {
         ui.painter().rect_filled(ui.max_rect(), 0.0, DARK_MID);
         ui.horizontal_centered(|ui| {
             ui.add_space(8.0);
             ui.spacing_mut().item_spacing.x = 4.0;
+            let current = MODES
+                .iter()
+                .find(|(m, _)| *m == self.ed.mode)
+                .map_or("", |(_, n)| *n);
+            egui::ComboBox::from_id_salt("mode")
+                .width(110.0)
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    for (m, n) in MODES {
+                        ui.selectable_value(&mut self.ed.mode, m, n);
+                    }
+                });
+            ui.add(
+                egui::DragValue::new(&mut self.ed.brush_size)
+                    .range(1..=9)
+                    .prefix("Size "),
+            );
+            ui.add_space(8.0);
             for i in 0..12usize {
-                ui.label(RichText::new(format!("F{}:", i + 1)).size(11.0).color(Color32::from_gray(110)));
+                ui.label(
+                    RichText::new(format!("F{}:", i + 1))
+                        .size(11.0)
+                        .color(Color32::from_gray(110)),
+                );
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(16.0, 32.0), Sense::click());
                 let u0 = i as f32 / 12.0;
-                ui.painter().image(self.fkeys.id(), rect, Rect::from_min_max(Pos2::new(u0, 0.0), Pos2::new(u0 + 1.0 / 12.0, 1.0)), Color32::WHITE);
-                if self.fkey_char == i {
-                    ui.painter().rect_stroke(rect.expand(1.0), 0.0, Stroke::new(1.0, Color32::from_white_alpha(90)), egui::StrokeKind::Outside);
-                }
+                ui.painter().image(
+                    self.fkeys.id(),
+                    rect,
+                    Rect::from_min_max(Pos2::new(u0, 0.0), Pos2::new(u0 + 1.0 / 12.0, 1.0)),
+                    Color32::WHITE,
+                );
                 if resp.clicked() {
-                    self.fkey_char = i;
+                    self.ed.f_key_pressed(i);
                 }
-                ui.add_space(6.0);
+                ui.add_space(4.0);
             }
             if ui.small_button("◀").clicked() {
-                self.fkey_set = self.fkey_set.saturating_sub(1);
+                let n = self.ed.fkey_index.saturating_sub(1);
+                self.ed.change_fkeys(n);
             }
-            ui.label(RichText::new(self.fkey_set.to_string()).size(18.0).color(Color32::from_gray(150)));
+            ui.label(
+                RichText::new(self.ed.fkey_index.to_string())
+                    .size(18.0)
+                    .color(Color32::from_gray(150)),
+            );
             if ui.small_button("▶").clicked() {
-                self.fkey_set += 1;
+                let n = self.ed.fkey_index + 1;
+                self.ed.change_fkeys(n);
             }
         });
     }
 
     fn right_panel(&mut self, ui: &mut egui::Ui, view: Rect) {
-        // preview / minimap
-        let aspect = self.doc.rows as f32 / self.doc.columns.max(1) as f32;
+        let aspect = self.ed.doc.rows as f32 / self.ed.doc.columns.max(1) as f32;
         let w = ui.available_width();
-        let h = (w * aspect).min(ui.available_height() - LAYERS_PANEL - 10.0).max(40.0);
+        let h = (w * aspect).min(ui.available_height() - 10.0).max(40.0);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
         ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
         let shown = Rect::from_min_size(rect.min, Vec2::new((h / aspect).min(w), h));
-        ui.painter().image(self.canvas.id(), shown, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-        let img_w = self.doc.columns as f32 * self.font.width as f32 * self.zoom;
-        let img_h = self.doc.rows as f32 * self.font.height as f32 * self.zoom;
-        let vp = Rect::from_min_size(
-            shown.min + Vec2::new(0.0, 0.0),
-            Vec2::new((view.width() / img_w).min(1.0) * shown.width(), (view.height() / img_h).min(1.0) * shown.height()),
+        ui.painter().image(
+            self.canvas.id(),
+            shown,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
         );
-        ui.painter().rect_stroke(vp, 0.0, Stroke::new(1.0, Color32::from_white_alpha(160)), egui::StrokeKind::Inside);
-
-        // layers panel anchored to the bottom
-        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-            ui.set_height(LAYERS_PANEL);
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Layers").strong().size(11.0));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    for glyph in ["×", "⊞", "⊕", "▼", "▲", "+"] {
-                        let _ = ui.small_button(glyph);
-                    }
-                });
-            });
-            ui.horizontal(|ui| {
-                egui::ComboBox::from_id_salt("blend").selected_text(["Normal", "Multiply", "Screen", "Overlay"][self.blend]).show_ui(ui, |ui| {
-                    for (i, n) in ["Normal", "Multiply", "Screen", "Overlay"].iter().enumerate() {
-                        ui.selectable_value(&mut self.blend, i, *n);
-                    }
-                });
-                ui.add(egui::Slider::new(&mut self.opacity, 0.0..=100.0).show_value(false));
-                ui.label(format!("{:.0} %", self.opacity));
-            });
-            ui.separator();
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                let mut shown = true;
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut shown, "");
-                    ui.label("Background");
-                });
-            });
-        });
+        let img_w = self.ed.doc.columns as f32 * self.font.width as f32 * self.zoom;
+        let img_h = self.ed.doc.rows as f32 * self.font.height as f32 * self.zoom;
+        let vp = Rect::from_min_size(
+            shown.min,
+            Vec2::new(
+                (view.width() / img_w).min(1.0) * shown.width(),
+                (view.height() / img_h).min(1.0) * shown.height(),
+            ),
+        );
+        ui.painter().rect_stroke(
+            vp,
+            0.0,
+            Stroke::new(1.0, Color32::from_white_alpha(160)),
+            egui::StrokeKind::Inside,
+        );
     }
 
     fn chat(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_top(|ui| {
             ui.allocate_ui(Vec2::new(150.0, ui.available_height()), |ui| {
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("●").color(Color32::from_rgb(60, 190, 90)).size(9.0));
-                    ui.label("MeaTLoTioN <grAvY>");
-                });
+                if let Some(c) = self.ed.collab.as_ref() {
+                    for u in c.users.values() {
+                        ui.horizontal(|ui| {
+                            let online = if u.status == 0 {
+                                Color32::from_rgb(60, 190, 90)
+                            } else {
+                                Color32::from_gray(120)
+                            };
+                            ui.label(RichText::new("●").color(online).size(9.0));
+                            ui.label(format!(
+                                "{} <{}>",
+                                u.nick.clone().unwrap_or_default(),
+                                u.group.clone().unwrap_or_default()
+                            ));
+                        });
+                    }
+                }
             });
             ui.separator();
             ui.vertical(|ui| {
-                ui.vertical_centered(|ui| ui.label(RichText::new("Sun Dec 06 2026").color(TEXT_DIM)));
-                for (t, who, msg) in [("", "", "MeaTLoTioN has joined"), ("10:20", "MeaTLoTioN <grAvY>", "Sending a message"), ("10:22", "MeaTLoTioN <grAvY>", "hi back")] {
-                    ui.horizontal(|ui| {
-                        if who.is_empty() {
-                            ui.label(RichText::new(msg).color(TEXT_DIM));
-                        } else {
-                            ui.label(RichText::new(t).color(Color32::from_gray(90)));
-                            ui.label(RichText::new(who).color(TEXT_DIM));
-                            ui.label(RichText::new(msg).color(Color32::WHITE));
+                egui::ScrollArea::vertical()
+                    .stick_to_bottom(true)
+                    .max_height(ui.available_height() - 28.0)
+                    .show(ui, |ui| {
+                        for (t, who, msg) in &self.chat_log {
+                            ui.horizontal(|ui| {
+                                if who.is_empty() {
+                                    ui.label(RichText::new(msg).color(TEXT_DIM));
+                                } else {
+                                    ui.label(RichText::new(t).color(Color32::from_gray(90)));
+                                    ui.label(RichText::new(who).color(TEXT_DIM));
+                                    ui.label(RichText::new(msg).color(Color32::WHITE));
+                                }
+                            });
                         }
                     });
+                let resp = ui.add_enabled(
+                    self.ed.collab.is_some(),
+                    egui::TextEdit::singleline(&mut self.chat_input)
+                        .desired_width(f32::INFINITY)
+                        .hint_text("Send a message"),
+                );
+                if resp.lost_focus()
+                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                    && !self.chat_input.is_empty()
+                {
+                    if let Some(c) = self.ed.collab.as_mut() {
+                        c.chat(&self.chat_input);
+                    }
+                    self.chat_input.clear();
+                    resp.request_focus();
                 }
-                ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.chat_input).desired_width(f32::INFINITY).hint_text("Send a message"));
-                });
             });
         });
     }
@@ -447,86 +722,389 @@ impl App {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 16.0;
             let dim = |s: &str| RichText::new(s.to_string()).size(11.0).color(TEXT_DIM);
-            ui.label(dim("Letter Spacing Off"));
-            ui.label(dim(if self.doc.ice_colors { "iCE Colors On" } else { "iCE Colors Off" }));
-            ui.label(dim(if self.doc.has_extended_colors() { "256 Colors On" } else { "256 Colors Off" }));
-            ui.label(dim("Legacy Off"));
+            ui.label(dim(if self.ed.insert_mode {
+                "Ins"
+            } else if self.ed.overwrite_mode {
+                "Over"
+            } else {
+                ""
+            }));
+            ui.label(dim(if self.ed.doc.ice_colors {
+                "iCE Colors On"
+            } else {
+                "iCE Colors Off"
+            }));
+            ui.label(dim(if self.ed.doc.has_extended_colors() {
+                "256 Colors On"
+            } else {
+                "256 Colors Off"
+            }));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let pos = self.hover.map_or("Ln 1, Col 1".to_string(), |(x, y)| format!("Ln {}, Col {}", y + 1, x + 1));
+                let pos = if self.ed.cursor.hidden {
+                    format!("Ln {}, Col {}", self.ed.mouse.y + 1, self.ed.mouse.x + 1)
+                } else {
+                    format!("Ln {}, Col {}", self.ed.cursor.y + 1, self.ed.cursor.x + 1)
+                };
                 ui.label(dim(&pos));
                 ui.add_space(24.0);
-                ui.label(dim(&self.doc.font_name.clone()));
-                ui.add_space(120.0);
-                ui.label(dim(&format!("{} Columns × {} Rows   (canvas repaint {:.2} ms)", self.doc.columns, self.doc.rows, self.last_paint_ms)));
+                ui.label(dim(&self.ed.doc.font_name.clone()));
+                ui.add_space(60.0);
+                ui.label(dim(&format!(
+                    "{} Columns × {} Rows   (repaint {:.2} ms)",
+                    self.ed.doc.columns, self.ed.doc.rows, self.last_paint_ms
+                )));
             });
         });
     }
 
+    /// The canvas: draw the texture, feed pointer input to the editor, draw cursor and previews.
     fn canvas_area(&mut self, ui: &mut egui::Ui) -> Rect {
         let (cw, ch) = (self.font.width as f32, self.font.height as f32);
-        let size = Vec2::new(self.doc.columns as f32 * cw, self.doc.rows as f32 * ch) * self.zoom;
-        let out = egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-            let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
-            ui.painter().image(self.canvas.id(), rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-            ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0, Color32::from_white_alpha(60)), egui::StrokeKind::Outside);
-            self.hover = None;
-            if let Some(pos) = resp.hover_pos().or(resp.interact_pointer_pos()) {
-                let cell = ((pos - rect.min) / (Vec2::new(cw, ch) * self.zoom)).floor();
-                let (x, y) = (cell.x as isize, cell.y as isize);
-                if x >= 0 && y >= 0 && (x as usize) < self.doc.columns && (y as usize) < self.doc.rows {
-                    let (x, y) = (x as usize, y as usize);
-                    self.hover = Some((x, y));
-                    let c = Rect::from_min_size(rect.min + Vec2::new(x as f32 * cw, y as f32 * ch) * self.zoom, Vec2::new(cw, ch) * self.zoom);
-                    ui.painter().rect_stroke(c, 0.0, Stroke::new(1.0, Color32::from_white_alpha(120)), egui::StrokeKind::Inside);
-                    let painting = resp.dragged_by(egui::PointerButton::Primary) || resp.clicked();
-                    if painting && matches!(self.tool, Tool::Brush | Tool::Shifter | Tool::Shading) {
-                        let code = Self::FKEY_CHARS[self.fkey_char];
-                        self.doc.data[y * self.doc.columns + x] = Block { code, fg: self.fg, bg: self.bg, ..self.doc.data[0] };
-                        self.dirty = true;
+        let z = self.zoom;
+        let size = Vec2::new(
+            self.ed.doc.columns as f32 * cw,
+            self.ed.doc.rows as f32 * ch,
+        ) * z;
+        let out = egui::ScrollArea::both()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+                self.canvas_rect = rect;
+                ui.painter().image(
+                    self.canvas.id(),
+                    rect,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+                ui.painter().rect_stroke(
+                    rect,
+                    0.0,
+                    Stroke::new(1.0, Color32::from_white_alpha(60)),
+                    egui::StrokeKind::Outside,
+                );
+                self.ed.view.left = f64::from(rect.min.x);
+                self.ed.view.top = f64::from(rect.min.y);
+                self.ed.view.font_width = f64::from(cw);
+                self.ed.view.font_height = f64::from(ch);
+                self.ed.view.zoom = f64::from(z);
+                self.ed.view.rows_in_view = (ui.clip_rect().height() / (ch * z)).floor() as i64;
+                let usable = self.dialog_is_none() && !ui.ctx().egui_wants_keyboard_input();
+                let over = resp.hovered() && self.dialog_is_none();
+                let outcome = self.input.pointer(ui.ctx(), &mut self.ed, over);
+                match outcome {
+                    Some(PointerOutcome::ActualSize) => self.zoom = 1.0,
+                    Some(PointerOutcome::ConfirmFill) => self.dialog = Dialog::ConfirmFill,
+                    _ => {}
+                }
+                if usable {
+                    input::keyboard(ui.ctx(), &mut self.ed);
+                }
+                self.paint_overlays(ui, rect);
+                if resp.hovered() {
+                    let scroll = ui.input(|i| i.zoom_delta());
+                    if scroll != 1.0 {
+                        self.zoom = (self.zoom * scroll).clamp(0.25, 8.0);
+                    }
+                }
+            });
+        out.inner_rect
+    }
+
+    fn dialog_is_none(&self) -> bool {
+        matches!(self.dialog, Dialog::None)
+    }
+
+    fn cell_rect(&self, origin: Pos2, x: i64, y: i64, w: i64, h: i64) -> Rect {
+        let (cw, ch) = (
+            self.font.width as f32 * self.zoom,
+            self.font.height as f32 * self.zoom,
+        );
+        Rect::from_min_size(
+            origin + Vec2::new(x as f32 * cw, y as f32 * ch),
+            Vec2::new(w as f32 * cw, h as f32 * ch),
+        )
+    }
+
+    fn paint_overlays(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+        let white = Stroke::new(1.0, Color32::from_white_alpha(200));
+        let cur = &self.ed.cursor;
+        if !cur.hidden {
+            match cur.mode {
+                CursorMode::Editing => {
+                    let r = self.cell_rect(rect.min, cur.x, cur.y, 1, 1);
+                    painter.rect_stroke(
+                        r,
+                        0.0,
+                        Stroke::new(2.0, Color32::from_rgb(255, 255, 255)),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                CursorMode::Selection => {
+                    let s = cur.selection;
+                    let (x0, x1) = (s.sx.min(cur.x), s.sx.max(cur.x));
+                    let (y0, y1) = (s.sy.min(cur.y), s.sy.max(cur.y));
+                    let r = self.cell_rect(rect.min, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+                    painter.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(120, 160, 255, 50));
+                    painter.rect_stroke(r, 0.0, white, egui::StrokeKind::Inside);
+                }
+                CursorMode::Operation => {
+                    if let Some(op) = cur.operation.as_ref() {
+                        let mut d = Document::new(op.columns, op.rows);
+                        d.palette = self.ed.doc.palette;
+                        for (i, b) in op.data.iter().enumerate() {
+                            d.data[i] = b.unwrap_or(Block {
+                                code: 32,
+                                fg: 7,
+                                bg: 0,
+                                ..BLANK
+                            });
+                        }
+                        let img = render::render(&d, &self.font, render::Mode::Ice);
+                        self.clip_tex
+                            .set(color_image(&img), TextureOptions::NEAREST);
+                        let r = self.cell_rect(
+                            rect.min,
+                            cur.x,
+                            cur.y,
+                            op.columns as i64,
+                            op.rows as i64,
+                        );
+                        painter.image(
+                            self.clip_tex.id(),
+                            r,
+                            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                            Color32::from_white_alpha(170),
+                        );
+                        painter.rect_stroke(r, 0.0, white, egui::StrokeKind::Outside);
                     }
                 }
             }
-            if resp.hovered() {
-                let scroll = ui.input(|i| i.zoom_delta());
-                if scroll != 1.0 {
-                    self.zoom = (self.zoom * scroll).clamp(0.25, 8.0);
+        }
+        if let Some(p) = self.ed.shape_preview() {
+            let col = self.palette[usize::from(p.color) & 15];
+            let fill = Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 153);
+            let (cw, ch) = (
+                self.font.width as f32 * self.zoom,
+                self.font.height as f32 * self.zoom,
+            );
+            let unit = if p.half_block { ch / 2.0 } else { ch };
+            for q in &p.rects {
+                let r = Rect::from_min_size(
+                    rect.min + Vec2::new(q.x as f32 * cw, q.y as f32 * unit),
+                    Vec2::new(q.w as f32 * cw, q.h as f32 * unit),
+                );
+                painter.rect_filled(r, 0.0, fill);
+            }
+        }
+        // other users' cursors
+        if let Some(c) = self.ed.collab.as_ref() {
+            for u in c.users.values() {
+                if let Some(rc) = u.cursor.as_ref() {
+                    let r = self.cell_rect(rect.min, rc.x, rc.y, 1, 1);
+                    painter.rect_stroke(
+                        r,
+                        0.0,
+                        Stroke::new(2.0, Color32::from_rgb(255, 170, 60)),
+                        egui::StrokeKind::Inside,
+                    );
                 }
             }
-        });
-        out.inner_rect
+        }
+    }
+
+    fn dialogs(&mut self, ctx: &egui::Context) {
+        let mut action: Option<Deferred> = None;
+        let mut close = false;
+        match &mut self.dialog {
+            Dialog::None => return,
+            Dialog::Open(_) | Dialog::SaveAs(_) => {
+                let saving = matches!(self.dialog, Dialog::SaveAs(_));
+                let (Dialog::Open(path) | Dialog::SaveAs(path)) = &mut self.dialog else {
+                    return;
+                };
+                let mut go = false;
+                egui::Window::new(if saving { "Save As" } else { "Open" })
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.label("File path");
+                        let r = ui.add(egui::TextEdit::singleline(path).desired_width(360.0));
+                        r.request_focus();
+                        ui.horizontal(|ui| {
+                            if ui.button(if saving { "Save" } else { "Open" }).clicked()
+                                || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                            {
+                                go = true;
+                            }
+                            if ui.button("Cancel").clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+                if go {
+                    let p = path.clone();
+                    action = Some(Box::new(move |a| {
+                        if saving {
+                            a.save_path(&p)
+                        } else {
+                            a.open_path(&p)
+                        }
+                    }));
+                    close = true;
+                }
+            }
+            Dialog::Connect {
+                server,
+                nick,
+                group,
+                pass,
+            } => {
+                let mut go = false;
+                egui::Window::new("Connect to Server")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        egui::Grid::new("connect").num_columns(2).show(ui, |ui| {
+                            for (label, value, secret) in [
+                                ("Server", &mut *server, false),
+                                ("Nickname", &mut *nick, false),
+                                ("Group", &mut *group, false),
+                                ("Password", &mut *pass, true),
+                            ] {
+                                ui.label(label);
+                                ui.add(egui::TextEdit::singleline(value).password(secret));
+                                ui.end_row();
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            if ui.button("Connect").clicked() {
+                                go = true;
+                            }
+                            if ui.button("Cancel").clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+                if go {
+                    let (s, n, g, p) = (server.clone(), nick.clone(), group.clone(), pass.clone());
+                    action = Some(Box::new(move |a| {
+                        if let Ok(session) = Session::connect(&mut a.ed, &s, &n, &g, &p) {
+                            a.session = Some(session);
+                        }
+                    }));
+                    close = true;
+                }
+            }
+            Dialog::ConfirmFill => {
+                egui::Window::new("Fill")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.label("Filling changes the shared drawing for everyone. Continue?");
+                        ui.horizontal(|ui| {
+                            if ui.button("Fill").clicked() {
+                                action = Some(Box::new(|a| a.ed.confirm_fill()));
+                                close = true;
+                            }
+                            if ui.button("Cancel").clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+            }
+            Dialog::Message(text) => {
+                egui::Window::new("Moebius²")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.label(text.as_str());
+                        if ui.button("OK").clicked() {
+                            close = true;
+                        }
+                    });
+            }
+        }
+        if close {
+            self.dialog = Dialog::None;
+        }
+        if let Some(f) = action {
+            f(self);
+        }
     }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = root.ctx().clone();
-        if self.dirty {
-            self.refresh_canvas();
-        }
-        let flat = |c: Color32| egui::Frame::new().fill(c).stroke(Stroke::new(1.0, DARK_BORDER));
-        egui::Panel::top("menu").frame(egui::Frame::new().fill(Color32::from_rgb(34, 36, 42)).inner_margin(2.0)).show(root, |ui| self.menu_bar(ui));
-        egui::Panel::bottom("status").exact_size(STATUSBAR).frame(flat(DARK_MID)).show(root, |ui| self.status_bar(ui));
-        egui::Panel::bottom("chat").resizable(true).default_size(130.0).size_range(60.0..=400.0).frame(flat(DARK_MID).inner_margin(4.0)).show(root, |ui| self.chat(ui));
-        egui::Panel::left("sidebar").exact_size(SIDEBAR).resizable(false).frame(flat(DARK_MID).inner_margin(0.0)).show(root, |ui| self.sidebar(ui));
+        self.pump_network();
+        self.refresh();
+        let flat = |c: Color32| {
+            egui::Frame::new()
+                .fill(c)
+                .stroke(Stroke::new(1.0, DARK_BORDER))
+        };
+        egui::Panel::top("menu")
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(34, 36, 42))
+                    .inner_margin(2.0),
+            )
+            .show(root, |ui| self.menu_bar(ui));
+        egui::Panel::bottom("status")
+            .exact_size(STATUSBAR)
+            .frame(flat(DARK_MID))
+            .show(root, |ui| self.status_bar(ui));
+        egui::Panel::bottom("chat")
+            .resizable(true)
+            .default_size(110.0)
+            .size_range(60.0..=400.0)
+            .frame(flat(DARK_MID).inner_margin(4.0))
+            .show(root, |ui| self.chat(ui));
+        egui::Panel::left("sidebar")
+            .exact_size(SIDEBAR)
+            .resizable(false)
+            .frame(flat(DARK_MID).inner_margin(0.0))
+            .show(root, |ui| self.sidebar(ui));
         let screen = ctx.content_rect();
-        egui::Panel::right("right").exact_size(PREVIEW).resizable(false).frame(flat(DARK_MID).inner_margin(6.0)).show(root, |ui| {
-            let view = Rect::from_min_size(screen.min, Vec2::new(screen.width() - SIDEBAR - PREVIEW, screen.height() - 200.0));
-            self.right_panel(ui, view);
-        });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(DARK_VIEW)).show(root, |ui| {
-            egui::Panel::top("fkeys").exact_size(TOOLBAR).frame(egui::Frame::new()).show(ui, |ui| self.fkey_bar(ui));
-            self.canvas_area(ui);
-        });
-        if self.dirty {
-            ctx.request_repaint();
+        egui::Panel::right("right")
+            .exact_size(PREVIEW)
+            .resizable(false)
+            .frame(flat(DARK_MID).inner_margin(6.0))
+            .show(root, |ui| {
+                let view = Rect::from_min_size(
+                    screen.min,
+                    Vec2::new(screen.width() - SIDEBAR - PREVIEW, screen.height() - 200.0),
+                );
+                self.right_panel(ui, view);
+            });
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(DARK_VIEW))
+            .show(root, |ui| {
+                egui::Panel::top("fkeys")
+                    .exact_size(TOOLBAR)
+                    .frame(egui::Frame::new())
+                    .show(ui, |ui| self.fkey_bar(ui));
+                self.canvas_area(ui);
+            });
+        self.dialogs(&ctx);
+        if self.session.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
+        self.ed.flush_deferred();
     }
 }
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1500.0, 900.0]).with_title("Moebius² (egui mock-up)"),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1500.0, 900.0])
+            .with_title("Moebius²"),
         ..Default::default()
     };
-    eframe::run_native("Moebius² (egui mock-up)", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+    eframe::run_native(
+        "Moebius²",
+        options,
+        Box::new(|cc| Ok(Box::new(App::new(cc)))),
+    )
 }
