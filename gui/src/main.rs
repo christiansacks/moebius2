@@ -953,6 +953,33 @@ impl App {
     fn paint_overlays(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         let white = Stroke::new(1.0, Color32::from_white_alpha(200));
+        let guide = Stroke::new(1.0, Color32::from_rgba_unmultiplied(80, 200, 255, 140));
+        for (on, (c, r)) in self
+            .guides
+            .iter()
+            .zip([(80, 25), (80, 40), (80, 50), (44, 22)])
+        {
+            if *on {
+                let g = self.cell_rect(rect.min, 0, 0, c, r);
+                painter.rect_stroke(g, 0.0, guide, egui::StrokeKind::Inside);
+            }
+        }
+        if let Some(n) = self.grid {
+            let faint = Stroke::new(1.0, Color32::from_white_alpha(28));
+            let (cols, rows) = (self.ed.doc.columns as i64, self.ed.doc.rows as i64);
+            let mut x = n;
+            while x < cols {
+                let r = self.cell_rect(rect.min, x, 0, 0, rows);
+                painter.line_segment([r.left_top(), r.left_bottom()], faint);
+                x += n;
+            }
+            let mut y = n / 2;
+            while y < rows {
+                let r = self.cell_rect(rect.min, 0, y, cols, 0);
+                painter.line_segment([r.left_top(), r.right_top()], faint);
+                y += n / 2;
+            }
+        }
         let cur = &self.ed.cursor;
         if !cur.hidden {
             match cur.mode {
