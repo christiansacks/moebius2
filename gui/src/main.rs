@@ -199,6 +199,7 @@ struct App {
     last_minimap_scroll: Vec2,
     font_panel_h: f32,
     splash: Option<Box<splash::Splash>>,
+    launch: Option<Start>,
     font_above: bool,
 }
 
@@ -350,13 +351,14 @@ impl App {
         install_fonts(ctx);
         install_style(ctx);
         let prefs = prefs::Prefs::load();
-        let arg = std::env::args().nth(1);
+        let cli = parse_cli();
+        let arg = cli.path.clone();
         let doc = match &arg {
             Some(path) => load_document(path).expect("cannot open file"),
             None => Document::new(80, prefs.new_document_rows),
         };
         let path = arg.clone();
-        let splash = if arg.is_some() {
+        let splash = if arg.is_some() || cli.start.is_some() {
             None
         } else {
             Some(Box::new(splash::Splash::new(ctx, &prefs.server)))
@@ -476,6 +478,7 @@ impl App {
             path,
             dialog: Dialog::None,
             splash,
+            launch: cli.start,
             session: None,
             chat_input: String::new(),
             chat_log: Vec::new(),
@@ -1342,16 +1345,26 @@ impl App {
         match choice {
             Some(splash::Choice::Settings) => self.run(menus::Cmd::Preferences),
             Some(c) => {
-                self.splash = None;
-                // the start window turns into the full-size main window
-                ctx.send_viewport_cmd(egui::ViewportCommand::Resizable(true));
-                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(1500.0, 900.0)));
-                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                // the main window is a new process, so the window manager tiles it like any other
+                let mut cmd = std::process::Command::new(
+                    std::env::current_exe().unwrap_or_else(|_| "moebius2-gui".into()),
+                );
                 match c {
-                    splash::Choice::New => self.new_document(),
-                    splash::Choice::Open => self.proceed(Pending::Open),
-                    splash::Choice::Connect { server, pass } => self.connect(&server, &pass),
-                    splash::Choice::Settings => {}
+                    splash::Choice::Connect { server, pass } => {
+                        cmd.arg("--connect").arg(server).env("MOEBIUS_PASS", pass);
+                    }
+                    splash::Choice::Open => {
+                        cmd.arg("--start-open");
+                    }
+                    _ => {
+                        cmd.arg("--start-new");
+                    }
+                }
+                match cmd.spawn() {
+                    Ok(_) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                    Err(e) => {
+                        self.dialog = Dialog::Message(format!("Could not start the editor: {e}"))
+                    }
                 }
             }
             None => {}
@@ -1688,6 +1701,13 @@ impl eframe::App for App {
             self.splash_ui(root, &ctx);
             return;
         }
+        if let Some(start) = self.launch.take() {
+            match start {
+                Start::New => {}
+                Start::Open => self.proceed(Pending::Open),
+                Start::Connect { server, pass } => self.connect(&server, &pass),
+            }
+        }
         self.pump_network();
         if let Some(wait) = self.anim.tick(&mut self.ed) {
             ctx.request_repaint_after(wait);
@@ -1771,15 +1791,53 @@ impl eframe::App for App {
     }
 }
 
+enum Start {
+    New,
+    Open,
+    Connect { server: String, pass: String },
+}
+
+struct Cli {
+    path: Option<String>,
+    start: Option<Start>,
+}
+
+/// `moebius2-gui [file]`, or the options the start screen passes to the main window it launches.
+fn parse_cli() -> Cli {
+    let mut cli = Cli {
+        path: None,
+        start: None,
+    };
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--start-new" => cli.start = Some(Start::New),
+            "--start-open" => cli.start = Some(Start::Open),
+            "--connect" => {
+                cli.start = Some(Start::Connect {
+                    server: args.next().unwrap_or_default(),
+                    pass: std::env::var("MOEBIUS_PASS").unwrap_or_default(),
+                })
+            }
+            _ if cli.path.is_none() => cli.path = Some(a),
+            _ => {}
+        }
+    }
+    cli
+}
+
 fn main() -> eframe::Result {
     // without a file argument the window starts as the small fixed-size start screen
-    let viewport = if std::env::args().nth(1).is_none() {
+    let cli = parse_cli();
+    let viewport = if cli.path.is_none() && cli.start.is_none() {
         egui::ViewportBuilder::default()
             .with_inner_size(splash::SIZE)
             .with_resizable(false)
             .with_maximize_button(false)
     } else {
-        egui::ViewportBuilder::default().with_inner_size([1500.0, 900.0])
+        egui::ViewportBuilder::default()
+            .with_inner_size([1500.0, 900.0])
+            .with_maximized(true)
     };
     let options = eframe::NativeOptions {
         viewport: viewport.with_title("Moebius²"),
