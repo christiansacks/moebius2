@@ -3,6 +3,7 @@
 
 use crate::color_image;
 use crate::filebrowser::{FileBrowser, Outcome};
+use crate::popup;
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, TextureHandle, TextureOptions, Vec2};
 use libtextmode::document::{Block, Document, BLANK};
 use libtextmode::render;
@@ -121,48 +122,38 @@ impl FontPicker {
                 }
             }
         }
-        // Arrow keys step through the fonts wherever the focus is; Escape closes.
-        if self.browse.is_none() {
-            let (down, up, esc) = ctx.input_mut(|i| {
-                (
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
-                )
-            });
-            if down {
-                self.step(ed, 1);
-                self.scroll_to_current = true;
-            }
-            if up {
-                self.step(ed, -1);
-                self.scroll_to_current = true;
-            }
-            if esc {
-                self.open = false;
-            }
-        }
-        let frame = egui::Frame::new()
-            .fill(Color32::from_rgb(0x1e, 0x20, 0x28))
-            .stroke(egui::Stroke::new(1.0, Color32::from_white_alpha(38)))
-            .corner_radius(6.0)
-            .shadow(egui::epaint::Shadow {
-                offset: [0, 8],
-                blur: 32,
-                spread: 0,
-                color: Color32::from_black_alpha(150),
-            });
-        let screen = ctx.content_rect();
-        let size = Vec2::new(760.0, (screen.height() * 0.8).clamp(300.0, 470.0));
         let mut close = false;
         let mut browse_clicked = false;
-        egui::Window::new("tdf_font_picker")
-            .title_bar(false)
-            .frame(frame)
-            .fixed_size(size)
-            .default_pos(screen.center() - size / 2.0)
-            .show(ctx, |ui| {
+        if popup::show(
+            ctx,
+            "tdffonts",
+            "TDF Fonts",
+            Vec2::new(760.0, 470.0),
+            false,
+            false,
+            |ui| {
                 ui.spacing_mut().item_spacing = Vec2::ZERO;
+                // Arrow keys step through the fonts wherever the focus is; Escape closes.
+                if self.browse.is_none() {
+                    let (down, up, esc) = ui.input_mut(|i| {
+                        (
+                            i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                            i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+                            i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+                        )
+                    });
+                    if down {
+                        self.step(ed, 1);
+                        self.scroll_to_current = true;
+                    }
+                    if up {
+                        self.step(ed, -1);
+                        self.scroll_to_current = true;
+                    }
+                    if esc {
+                        close = true;
+                    }
+                }
                 let full = ui.max_rect();
                 // header
                 let head = Rect::from_min_size(full.min, Vec2::new(full.width(), 40.0));
@@ -171,43 +162,9 @@ impl FontPicker {
                     head.bottom(),
                     egui::Stroke::new(1.0, Color32::from_white_alpha(26)),
                 );
-                ui.painter().text(
-                    head.left_center() + Vec2::new(14.0, 0.0),
-                    egui::Align2::LEFT_CENTER,
-                    "TDF Fonts",
-                    egui::FontId::proportional(13.0),
-                    Color32::from_gray(0xdd),
-                );
-                let close_rect = Rect::from_center_size(
-                    head.right_center() - Vec2::new(24.0, 0.0),
-                    Vec2::new(24.0, 22.0),
-                );
-                let close_resp = ui.interact(
-                    close_rect,
-                    ui.make_persistent_id("tdf_close"),
-                    egui::Sense::click(),
-                );
-                if close_resp.hovered() {
-                    ui.painter()
-                        .rect_filled(close_rect, 3.0, Color32::from_white_alpha(26));
-                }
-                ui.painter().text(
-                    close_rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    "✕",
-                    egui::FontId::proportional(14.0),
-                    if close_resp.hovered() {
-                        Color32::WHITE
-                    } else {
-                        Color32::from_gray(0x88)
-                    },
-                );
-                if close_resp.clicked() {
-                    close = true;
-                }
                 let browse_rect = Rect::from_center_size(
-                    head.right_center() - Vec2::new(120.0, 0.0),
-                    Vec2::new(110.0, 24.0),
+                    head.right_center() - Vec2::new(80.0, 0.0),
+                    Vec2::new(130.0, 24.0),
                 );
                 ui.scope_builder(egui::UiBuilder::new().max_rect(browse_rect), |ui| {
                     if ui
@@ -240,7 +197,10 @@ impl FontPicker {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(right), |ui| {
                     self.right_pane(ui, ed, just_opened)
                 });
-            });
+            },
+        ) {
+            close = true;
+        }
         if browse_clicked {
             let start = if self.root.as_os_str().is_empty() {
                 std::env::var("HOME").unwrap_or_default()

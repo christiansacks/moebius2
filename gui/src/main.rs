@@ -12,6 +12,7 @@ mod fontpicker;
 mod input;
 mod layers;
 mod menus;
+mod popup;
 mod prefs;
 mod prefsdialog;
 mod splash;
@@ -119,7 +120,6 @@ pub(crate) enum Dialog {
     None,
     File(PathKind, Box<filebrowser::FileBrowser>),
     Picker(Box<filepicker::FilePicker>),
-    Splash(Box<splash::Splash>),
     Prefs(Box<prefsdialog::PrefsDialog>),
     SelectAttribute,
     CharPick(CharTarget, Box<chargrid::CharGrid>),
@@ -198,6 +198,7 @@ struct App {
     pending_scroll: Option<Vec2>,
     last_minimap_scroll: Vec2,
     font_panel_h: f32,
+    splash: Option<Box<splash::Splash>>,
     font_above: bool,
 }
 
@@ -355,10 +356,10 @@ impl App {
             None => Document::new(80, prefs.new_document_rows),
         };
         let path = arg.clone();
-        let dialog = if arg.is_some() {
-            Dialog::None
+        let splash = if arg.is_some() {
+            None
         } else {
-            Dialog::Splash(Box::new(splash::Splash::new(ctx, &prefs.server)))
+            Some(Box::new(splash::Splash::new(ctx, &prefs.server)))
         };
         let ed = make_editor(doc, &prefs, None);
         let font = render::Font::for_document(&ed.doc);
@@ -473,7 +474,8 @@ impl App {
             hash: 0,
             zoom: 1.0,
             path,
-            dialog,
+            dialog: Dialog::None,
+            splash,
             session: None,
             chat_input: String::new(),
             chat_log: Vec::new(),
@@ -1334,6 +1336,29 @@ impl App {
         }
     }
 
+    /// The start screen fills the (small, fixed-size) window until a choice is made.
+    fn splash_ui(&mut self, root: &mut egui::Ui, ctx: &egui::Context) {
+        let choice = self.splash.as_mut().and_then(|s| s.show(root));
+        match choice {
+            Some(splash::Choice::Settings) => self.run(menus::Cmd::Preferences),
+            Some(c) => {
+                self.splash = None;
+                // the start window turns into the full-size main window
+                ctx.send_viewport_cmd(egui::ViewportCommand::Resizable(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(1500.0, 900.0)));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                match c {
+                    splash::Choice::New => self.new_document(),
+                    splash::Choice::Open => self.proceed(Pending::Open),
+                    splash::Choice::Connect { server, pass } => self.connect(&server, &pass),
+                    splash::Choice::Settings => {}
+                }
+            }
+            None => {}
+        }
+        self.dialogs(ctx);
+    }
+
     fn dialogs(&mut self, ctx: &egui::Context) {
         let mut action: Option<Deferred> = None;
         let mut close = false;
@@ -1351,28 +1376,6 @@ impl App {
                     None => {}
                 }
             }
-            Dialog::Splash(sp) => match sp.show(ctx) {
-                Some(splash::Choice::New) => {
-                    action = Some(Box::new(|a| a.new_document()));
-                    close = true;
-                }
-                Some(splash::Choice::Open) => {
-                    action = Some(Box::new(|a| a.proceed(Pending::Open)));
-                    close = true;
-                }
-                Some(splash::Choice::Settings) => {
-                    action = Some(Box::new(|a| {
-                        a.dialog = Dialog::None;
-                        a.run(menus::Cmd::Preferences);
-                    }));
-                    close = true;
-                }
-                Some(splash::Choice::Connect { server, pass }) => {
-                    action = Some(Box::new(move |a| a.connect(&server, &pass)));
-                    close = true;
-                }
-                None => {}
-            },
             Dialog::Picker(p) => match p.show(ctx) {
                 Some(filepicker::Outcome::Open {
                     path,
@@ -1395,10 +1398,14 @@ impl App {
             },
             Dialog::CharPick(target, grid) => {
                 let target = *target;
-                egui::Window::new("Choose character")
-                    .collapsible(false)
-                    .resizable(false)
-                    .show(ctx, |ui| {
+                if popup::show(
+                    ctx,
+                    "charpick",
+                    "Choose character",
+                    Vec2::new(280.0, 580.0),
+                    false,
+                    true,
+                    |ui| {
                         if let Some(code) = grid.show(ui, 2.0) {
                             action = Some(Box::new(move |a| a.apply_char(target, code)));
                             close = true;
@@ -1406,7 +1413,10 @@ impl App {
                         if ui.button("Cancel").clicked() {
                             close = true;
                         }
-                    });
+                    },
+                ) {
+                    close = true;
+                }
             }
             Dialog::SelectAttribute => {
                 if colordialogs::select_attribute(ctx, &mut self.ed, &self.palette) {
@@ -1415,10 +1425,14 @@ impl App {
             }
             Dialog::Unsaved(pending) => {
                 let pending = *pending;
-                egui::Window::new("Unsaved changes")
-                    .collapsible(false)
-                    .resizable(false)
-                    .show(ctx, |ui| {
+                if popup::show(
+                    ctx,
+                    "unsaved",
+                    "Unsaved changes",
+                    Vec2::new(440.0, 110.0),
+                    false,
+                    true,
+                    |ui| {
                         ui.label("The document has changes that have not been saved.");
                         ui.horizontal(|ui| {
                             if ui.button("Save").clicked() {
@@ -1433,7 +1447,10 @@ impl App {
                                 close = true;
                             }
                         });
-                    });
+                    },
+                ) {
+                    close = true;
+                }
             }
             Dialog::Sauce {
                 title,
@@ -1442,10 +1459,14 @@ impl App {
                 comments,
             } => {
                 let mut go = false;
-                egui::Window::new("Edit SAUCE Info")
-                    .collapsible(false)
-                    .resizable(false)
-                    .show(ctx, |ui| {
+                if popup::show(
+                    ctx,
+                    "sauce",
+                    "Edit SAUCE Info",
+                    Vec2::new(440.0, 290.0),
+                    false,
+                    true,
+                    |ui| {
                         egui::Grid::new("sauce").num_columns(2).show(ui, |ui| {
                             ui.label("Title");
                             ui.add(egui::TextEdit::singleline(title).char_limit(35));
@@ -1468,7 +1489,10 @@ impl App {
                                 close = true;
                             }
                         });
-                    });
+                    },
+                ) {
+                    close = true;
+                }
                 if go {
                     let (t, a_, g, c) = (
                         title.clone(),
@@ -1482,10 +1506,14 @@ impl App {
             }
             Dialog::CanvasSize { columns, rows } => {
                 let mut go = false;
-                egui::Window::new("Set Canvas Size")
-                    .collapsible(false)
-                    .resizable(false)
-                    .show(ctx, |ui| {
+                if popup::show(
+                    ctx,
+                    "canvas",
+                    "Set Canvas Size",
+                    Vec2::new(260.0, 120.0),
+                    false,
+                    true,
+                    |ui| {
                         egui::Grid::new("canvas").num_columns(2).show(ui, |ui| {
                             ui.label("Columns");
                             ui.add(egui::DragValue::new(columns).range(1..=1000));
@@ -1502,7 +1530,10 @@ impl App {
                                 close = true;
                             }
                         });
-                    });
+                    },
+                ) {
+                    close = true;
+                }
                 if go {
                     let (c, r) = (*columns, *rows);
                     action = Some(Box::new(move |a| a.ed.resize(c, r)));
@@ -1510,29 +1541,43 @@ impl App {
                 }
             }
             Dialog::About => {
-                egui::Window::new("About Moebius²")
-                    .collapsible(false)
-                    .resizable(false)
-                    .show(ctx, |ui| {
+                if popup::show(
+                    ctx,
+                    "about",
+                    "About Moebius²",
+                    Vec2::new(340.0, 110.0),
+                    false,
+                    true,
+                    |ui| {
                         ui.label("Moebius² — ANSI and ASCII art editor");
                         ui.label(RichText::new("Rust edition (work in progress)").color(TEXT_DIM));
                         if ui.button("OK").clicked() {
                             close = true;
                         }
-                    });
+                    },
+                ) {
+                    close = true;
+                }
             }
             Dialog::Art(title, tex) => {
-                egui::Window::new(title.as_str())
-                    .collapsible(false)
-                    .default_height(480.0)
-                    .show(ctx, |ui| {
+                if popup::show(
+                    ctx,
+                    "art",
+                    title.as_str(),
+                    Vec2::new(820.0, 560.0),
+                    true,
+                    true,
+                    |ui| {
                         egui::ScrollArea::both().max_height(460.0).show(ui, |ui| {
                             ui.image((tex.id(), tex.resolution_vec2()));
                         });
                         if ui.button("OK").clicked() {
                             close = true;
                         }
-                    });
+                    },
+                ) {
+                    close = true;
+                }
             }
             Dialog::Connect {
                 server,
@@ -1541,10 +1586,14 @@ impl App {
                 pass,
             } => {
                 let mut go = false;
-                egui::Window::new("Connect to Server")
-                    .collapsible(false)
-                    .resizable(false)
-                    .show(ctx, |ui| {
+                if popup::show(
+                    ctx,
+                    "connect",
+                    "Connect to Server",
+                    Vec2::new(340.0, 190.0),
+                    false,
+                    true,
+                    |ui| {
                         egui::Grid::new("connect").num_columns(2).show(ui, |ui| {
                             for (label, value, secret) in [
                                 ("Server", &mut *server, false),
@@ -1565,7 +1614,10 @@ impl App {
                                 close = true;
                             }
                         });
-                    });
+                    },
+                ) {
+                    close = true;
+                }
                 if go {
                     let (s, n, g, p) = (server.clone(), nick.clone(), group.clone(), pass.clone());
                     action = Some(Box::new(move |a| {
@@ -1577,10 +1629,14 @@ impl App {
                 }
             }
             Dialog::ConfirmFill => {
-                egui::Window::new("Fill")
-                    .collapsible(false)
-                    .resizable(false)
-                    .show(ctx, |ui| {
+                if popup::show(
+                    ctx,
+                    "fill",
+                    "Fill",
+                    Vec2::new(420.0, 100.0),
+                    false,
+                    true,
+                    |ui| {
                         ui.label("Filling changes the shared drawing for everyone. Continue?");
                         ui.horizontal(|ui| {
                             if ui.button("Fill").clicked() {
@@ -1591,22 +1647,33 @@ impl App {
                                 close = true;
                             }
                         });
-                    });
+                    },
+                ) {
+                    close = true;
+                }
             }
             Dialog::Message(text) => {
-                egui::Window::new("Moebius²")
-                    .collapsible(false)
-                    .resizable(false)
-                    .show(ctx, |ui| {
+                if popup::show(
+                    ctx,
+                    "message",
+                    "Moebius²",
+                    Vec2::new(380.0, 100.0),
+                    false,
+                    true,
+                    |ui| {
                         ui.label(text.as_str());
                         if ui.button("OK").clicked() {
                             close = true;
                         }
-                    });
+                    },
+                ) {
+                    close = true;
+                }
             }
         }
         if close {
             self.dialog = Dialog::None;
+            popup::reset(ctx);
         }
         if let Some(f) = action {
             f(self);
@@ -1617,6 +1684,10 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = root.ctx().clone();
+        if self.splash.is_some() {
+            self.splash_ui(root, &ctx);
+            return;
+        }
         self.pump_network();
         if let Some(wait) = self.anim.tick(&mut self.ed) {
             ctx.request_repaint_after(wait);
@@ -1701,10 +1772,17 @@ impl eframe::App for App {
 }
 
 fn main() -> eframe::Result {
+    // without a file argument the window starts as the small fixed-size start screen
+    let viewport = if std::env::args().nth(1).is_none() {
+        egui::ViewportBuilder::default()
+            .with_inner_size(splash::SIZE)
+            .with_resizable(false)
+            .with_maximize_button(false)
+    } else {
+        egui::ViewportBuilder::default().with_inner_size([1500.0, 900.0])
+    };
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1500.0, 900.0])
-            .with_title("Moebius²"),
+        viewport: viewport.with_title("Moebius²"),
         ..Default::default()
     };
     eframe::run_native(

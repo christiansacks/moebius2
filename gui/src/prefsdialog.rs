@@ -1,8 +1,9 @@
 //! The Preferences dialog, including the function-key character set editor.
 
 use crate::chargrid::CharGrid;
+use crate::popup;
 use crate::prefs::Prefs;
-use eframe::egui::{self, Color32, Sense, Stroke};
+use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
 
 pub enum Result {
     Save(Box<Prefs>),
@@ -43,10 +44,14 @@ impl PrefsDialog {
 
     pub fn show(&mut self, ctx: &egui::Context) -> Option<Result> {
         let mut result = None;
-        egui::Window::new("Preferences")
-            .collapsible(false)
-            .resizable(false)
-            .show(ctx, |ui| {
+        if popup::show(
+            ctx,
+            "prefs",
+            "Preferences",
+            Vec2::new(540.0, 720.0),
+            true,
+            true,
+            |ui| {
                 let mut d = std::mem::take(&mut self.draft);
                 egui::Grid::new("prefs").num_columns(2).show(ui, |ui| {
                     ui.label("Nickname");
@@ -132,7 +137,10 @@ impl PrefsDialog {
                     }
                 });
                 self.draft = d;
-            });
+            },
+        ) {
+            result = Some(Result::Cancel);
+        }
         result
     }
 }

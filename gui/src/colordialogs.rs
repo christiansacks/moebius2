@@ -1,6 +1,7 @@
 //! The 256-colour / true-colour picker popup and the "Select Attribute" dialog.
 
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use crate::popup;
+use eframe::egui::{self, Color32, Rect, Sense, Stroke, Vec2};
 use libtextmode::palette::{palette_256, Rgb};
 use moebius2_editor::Editor;
 
@@ -42,11 +43,14 @@ impl ColorPicker {
         }
         let pal = palette_256();
         let mut close = false;
-        let win = egui::Window::new("256 Colors")
-            .collapsible(false)
-            .resizable(false)
-            .default_pos(Pos2::new(60.0, 60.0))
-            .show(ctx, |ui| {
+        if popup::show(
+            ctx,
+            "colors256",
+            "256 Colors",
+            Vec2::new(240.0, 330.0),
+            false,
+            true,
+            |ui| {
                 let size = Vec2::new(16.0 * (CELL + GAP), 16.0 * (CELL + GAP) + SG);
                 let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
                 let mut hover = None;
@@ -100,14 +104,16 @@ impl ColorPicker {
                     }
                     ui.label("BG");
                 });
-                if ui.button("Close").clicked() {
+                if ui.button("Close").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     close = true;
                 }
-            });
-        if close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            },
+        ) {
+            close = true;
+        }
+        if close {
             self.open = false;
         }
-        let _ = win;
     }
 }
 
@@ -115,36 +121,40 @@ impl ColorPicker {
 #[allow(clippy::needless_range_loop)]
 pub fn select_attribute(ctx: &egui::Context, ed: &mut Editor, palette: &[Color32; 16]) -> bool {
     let mut done = false;
-    ctx.input(|i| {
-        for e in &i.events {
-            if let egui::Event::Key {
-                key, pressed: true, ..
-            } = e
-            {
-                let (fg, bg) = (ed.colors.fg, ed.colors.bg);
-                match key {
-                    egui::Key::ArrowUp => ed.set_fg(if fg == 0 { 15 } else { fg - 1 }),
-                    egui::Key::ArrowDown => ed.set_fg(if fg == 15 { 0 } else { fg + 1 }),
-                    egui::Key::ArrowLeft => {
-                        let v = if bg == 0 { 15 } else { bg - 1 };
-                        ed.set_bg(v);
-                        ed.collab_set_bg(v);
+    if popup::show(
+        ctx,
+        "selattr",
+        "Select Attribute",
+        Vec2::new(400.0, 430.0),
+        false,
+        true,
+        |ui| {
+            ui.input(|i| {
+                for e in &i.events {
+                    if let egui::Event::Key {
+                        key, pressed: true, ..
+                    } = e
+                    {
+                        let (fg, bg) = (ed.colors.fg, ed.colors.bg);
+                        match key {
+                            egui::Key::ArrowUp => ed.set_fg(if fg == 0 { 15 } else { fg - 1 }),
+                            egui::Key::ArrowDown => ed.set_fg(if fg == 15 { 0 } else { fg + 1 }),
+                            egui::Key::ArrowLeft => {
+                                let v = if bg == 0 { 15 } else { bg - 1 };
+                                ed.set_bg(v);
+                                ed.collab_set_bg(v);
+                            }
+                            egui::Key::ArrowRight => {
+                                let v = if bg == 15 { 0 } else { bg + 1 };
+                                ed.set_bg(v);
+                                ed.collab_set_bg(v);
+                            }
+                            egui::Key::Escape | egui::Key::Enter => done = true,
+                            _ => {}
+                        }
                     }
-                    egui::Key::ArrowRight => {
-                        let v = if bg == 15 { 0 } else { bg + 1 };
-                        ed.set_bg(v);
-                        ed.collab_set_bg(v);
-                    }
-                    egui::Key::Escape | egui::Key::Enter => done = true,
-                    _ => {}
                 }
-            }
-        }
-    });
-    egui::Window::new("Select Attribute")
-        .collapsible(false)
-        .resizable(false)
-        .show(ctx, |ui| {
+            });
             let (rect, _) = ui.allocate_exact_size(Vec2::splat(340.0), Sense::hover());
             let p = ui.painter();
             let (fg, bg) = (
@@ -189,6 +199,9 @@ pub fn select_attribute(ctx: &egui::Context, ed: &mut Editor, palette: &[Color32
             );
             p.rect_filled(big.shrink(8.0), 0.0, palette[fg]);
             ui.label("Arrow keys: foreground ↑↓, background ←→. Enter closes.");
-        });
+        },
+    ) {
+        done = true;
+    }
     done
 }

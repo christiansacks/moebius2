@@ -1,7 +1,8 @@
 //! A small in-app file browser used for every open / save / export dialog, so the program needs
 //! no native dialog library.
 
-use eframe::egui::{self, RichText};
+use crate::popup;
+use eframe::egui::{self, RichText, Vec2};
 use std::path::{Path, PathBuf};
 
 pub enum Outcome {
@@ -131,10 +132,14 @@ impl FileBrowser {
         let mut result = None;
         let mut go_dir: Option<PathBuf> = None;
         let mut accept = false;
-        egui::Window::new(self.title.clone())
-            .collapsible(false)
-            .default_width(520.0)
-            .show(ctx, |ui| {
+        if popup::show(
+            ctx,
+            &format!("fb_{}", self.title),
+            &self.title.clone(),
+            Vec2::new(580.0, 470.0),
+            true,
+            true,
+            |ui| {
                 ui.horizontal(|ui| {
                     if ui.button("⬆").on_hover_text("Parent folder").clicked() {
                         go_dir = self.dir.parent().map(Path::to_path_buf);
@@ -233,7 +238,10 @@ impl FileBrowser {
                         }
                     });
                 }
-            });
+            },
+        ) {
+            result = Some(Outcome::Cancelled);
+        }
         if let Some(d) = go_dir {
             self.enter(d);
         }

@@ -1,6 +1,7 @@
 //! The Open dialog, laid out like the legacy `file_picker`: shortcut sidebar, breadcrumb and file
 //! list, an ANSI preview panel, `.zip` browsing and the 16colo.rs pack library.
 
+use crate::popup;
 use crate::{DARK_BORDER, DARK_VIEW};
 use eframe::egui::{
     self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, TextureHandle,
@@ -1086,35 +1087,59 @@ impl FilePicker {
     pub fn show(&mut self, ctx: &egui::Context) -> Option<Outcome> {
         self.poll();
         let mut result = None;
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            return Some(Outcome::Cancel);
-        }
-        egui::Window::new("Open Files")
-            .collapsible(false)
-            .resizable(false)
-            .fixed_size(Vec2::new(940.0, 560.0))
-            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-            .show(ctx, |ui| {
+        if popup::show(
+            ctx,
+            "openfiles",
+            "Open Files",
+            Vec2::new(940.0, 560.0),
+            false,
+            false,
+            |ui| {
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    result = Some(Outcome::Cancel);
+                }
                 let full = ui.available_rect_before_wrap();
-                let body = Rect::from_min_size(full.min, Vec2::new(full.width(), full.height() - 46.0));
+                let body =
+                    Rect::from_min_size(full.min, Vec2::new(full.width(), full.height() - 46.0));
                 let (side_w, prev_w) = (160.0, 280.0);
                 let side = Rect::from_min_size(body.min, Vec2::new(side_w, body.height()));
-                let prev = Rect::from_min_max(Pos2::new(body.right() - prev_w, body.top()), body.right_bottom());
-                let center = Rect::from_min_max(Pos2::new(side.right(), body.top()), Pos2::new(prev.left(), body.bottom()));
+                let prev = Rect::from_min_max(
+                    Pos2::new(body.right() - prev_w, body.top()),
+                    body.right_bottom(),
+                );
+                let center = Rect::from_min_max(
+                    Pos2::new(side.right(), body.top()),
+                    Pos2::new(prev.left(), body.bottom()),
+                );
                 ui.painter().rect_filled(side, 0.0, DARK_VIEW);
-                ui.painter().vline(side.right(), body.y_range(), Stroke::new(1.0, DARK_BORDER));
-                ui.painter().vline(prev.left(), body.y_range(), Stroke::new(1.0, DARK_BORDER));
-                ui.scope_builder(egui::UiBuilder::new().max_rect(side.shrink2(Vec2::new(4.0, 0.0))), |ui| {
-                    egui::ScrollArea::vertical().id_salt("side").show(ui, |ui| self.sidebar(ui));
+                ui.painter()
+                    .vline(side.right(), body.y_range(), Stroke::new(1.0, DARK_BORDER));
+                ui.painter()
+                    .vline(prev.left(), body.y_range(), Stroke::new(1.0, DARK_BORDER));
+                ui.scope_builder(
+                    egui::UiBuilder::new().max_rect(side.shrink2(Vec2::new(4.0, 0.0))),
+                    |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt("side")
+                            .show(ui, |ui| self.sidebar(ui));
+                    },
+                );
+                ui.scope_builder(
+                    egui::UiBuilder::new().max_rect(center.shrink2(Vec2::new(6.0, 4.0))),
+                    |ui| {
+                        if let Some(o) = self.list(ui) {
+                            result = Some(o);
+                        }
+                    },
+                );
+                ui.scope_builder(egui::UiBuilder::new().max_rect(prev.shrink(6.0)), |ui| {
+                    self.preview_panel(ui)
                 });
-                ui.scope_builder(egui::UiBuilder::new().max_rect(center.shrink2(Vec2::new(6.0, 4.0))), |ui| {
-                    if let Some(o) = self.list(ui) {
-                        result = Some(o);
-                    }
-                });
-                ui.scope_builder(egui::UiBuilder::new().max_rect(prev.shrink(6.0)), |ui| self.preview_panel(ui));
                 // footer
-                let foot = Rect::from_min_max(Pos2::new(full.left(), body.bottom() + 6.0), full.right_bottom());
+                let foot = Rect::from_min_max(
+                    Pos2::new(full.left(), body.bottom() + 6.0),
+                    full.right_bottom(),
+                );
                 ui.scope_builder(egui::UiBuilder::new().max_rect(foot), |ui| {
                     ui.horizontal(|ui| {
                         let r = ui.add(
@@ -1148,7 +1173,10 @@ impl FilePicker {
                         });
                     });
                 });
-            });
+            },
+        ) {
+            result = Some(Outcome::Cancel);
+        }
         // changing the width override re-renders the preview
         let cols = self.columns();
         if cols != self.last_columns {

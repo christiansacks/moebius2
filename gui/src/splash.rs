@@ -1,13 +1,15 @@
 //! The start screen (legacy `splash_screen`): the animated MB4K ANSI art with New, Open,
-//! Settings and Connect buttons.
+//! Settings and Connect buttons, laid out like the Electron window (css/splash_screen.css).
 
 use eframe::egui::{
-    self, Align2, Color32, FontId, Order, Pos2, Rect, Sense, Stroke, TextureHandle, TextureOptions,
-    Vec2,
+    self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, TextureHandle, TextureOptions, Vec2,
 };
 use libtextmode::formats::{self, Format};
 use libtextmode::render;
 use std::time::Instant;
+
+/// Window size of the start screen.
+pub const SIZE: Vec2 = Vec2::new(720.0, 629.0);
 
 pub enum Choice {
     New,
@@ -52,40 +54,31 @@ impl Splash {
         }
     }
 
-    pub fn show(&mut self, ctx: &egui::Context) -> Option<Choice> {
-        let screen = ctx.content_rect();
+    pub fn show(&mut self, root: &mut egui::Ui) -> Option<Choice> {
         let mut choice = None;
-        egui::Area::new(splash_id())
-            .order(Order::Foreground)
-            .fixed_pos(screen.min)
-            .show(ctx, |ui| {
-                ui.allocate_rect(screen, Sense::click_and_drag());
-                ui.painter().rect_filled(screen, 0.0, Color32::BLACK);
-                let total_h = self.size.y + 110.0;
-                let origin = Pos2::new(
-                    screen.center().x - self.size.x / 2.0,
-                    (screen.center().y - total_h / 2.0).max(screen.top()),
-                );
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(Color32::BLACK))
+            .show(root, |ui| {
+                let screen = ui.max_rect();
+                let t = self.start.elapsed().as_secs_f32();
+                let origin = Pos2::new(screen.center().x - self.size.x / 2.0, screen.top());
                 // the art builds up cell by cell
-                let shown = ((self.start.elapsed().as_secs_f32() * CELLS_PER_SECOND) as usize)
-                    .min(self.cols * self.rows);
+                let total = self.cols * self.rows;
+                let shown = ((t * CELLS_PER_SECOND) as usize).min(total);
                 let (full_rows, partial) = (shown / self.cols, shown % self.cols);
                 let row_h = self.size.y / self.rows as f32;
                 let col_w = self.size.x / self.cols as f32;
-                let uv = |x0: f32, y0: f32, x1: f32, y1: f32| {
-                    Rect::from_min_max(
-                        Pos2::new(x0 / self.size.x, y0 / self.size.y),
-                        Pos2::new(x1 / self.size.x, y1 / self.size.y),
-                    )
-                };
                 let draw = |ui: &egui::Ui, x0: f32, y0: f32, x1: f32, y1: f32| {
                     if x1 > x0 && y1 > y0 {
                         let dst = Rect::from_min_max(
                             origin + Vec2::new(x0, y0),
                             origin + Vec2::new(x1, y1),
                         );
-                        ui.painter()
-                            .image(self.tex.id(), dst, uv(x0, y0, x1, y1), Color32::WHITE);
+                        let uv = Rect::from_min_max(
+                            Pos2::new(x0 / self.size.x, y0 / self.size.y),
+                            Pos2::new(x1 / self.size.x, y1 / self.size.y),
+                        );
+                        ui.painter().image(self.tex.id(), dst, uv, Color32::WHITE);
                     }
                 };
                 draw(ui, 0.0, 0.0, self.size.x, full_rows as f32 * row_h);
@@ -96,77 +89,91 @@ impl Splash {
                     partial as f32 * col_w,
                     (full_rows + 1) as f32 * row_h,
                 );
-                if shown < self.cols * self.rows {
+                // buttons slide up into place
+                let slide = (t / 0.5).min(1.0);
+                let dy = 100.0 * (1.0 - slide) * (1.0 - slide);
+                if shown < total || slide < 1.0 {
                     ui.ctx().request_repaint();
                 }
-                // connection fields
-                let fields_y = origin.y + self.size.y + 12.0;
-                let mut connect = false;
-                let field_rect = Rect::from_min_size(
-                    Pos2::new(origin.x + 16.0, fields_y),
-                    Vec2::new(self.size.x - 32.0, 24.0),
-                );
-                ui.scope_builder(egui::UiBuilder::new().max_rect(field_rect), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Server:");
-                        let a = ui
-                            .add(egui::TextEdit::singleline(&mut self.server).desired_width(220.0));
-                        ui.label("Password:");
-                        let b = ui.add(
-                            egui::TextEdit::singleline(&mut self.pass)
-                                .password(true)
-                                .desired_width(160.0),
-                        );
-                        for r in [a, b] {
-                            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                                connect = true;
-                            }
-                        }
-                    });
-                });
-                // buttons: 100 x 32 at 16, 132, 248 and 364 px from the left
-                let by = fields_y + 40.0;
-                let buttons = [
-                    ("New", 16.0, Choice::New),
-                    ("Open", 132.0, Choice::Open),
-                    ("Settings", 248.0, Choice::Settings),
-                    (
-                        "Connect",
-                        364.0,
-                        Choice::Connect {
-                            server: String::new(),
-                            pass: String::new(),
-                        },
-                    ),
-                ];
-                for (label, x, c) in buttons {
-                    let r =
-                        Rect::from_min_size(Pos2::new(origin.x + x, by), Vec2::new(100.0, 32.0));
-                    let resp = ui.interact(r, ui.make_persistent_id(label), Sense::click());
+                let bottom = screen.bottom() + dy;
+                let outline = Stroke::new(1.0, Color32::from_rgb(0xaa, 0xaa, 0xaa));
+                let button = |ui: &mut egui::Ui, label: &str, rect: Rect| {
+                    let resp = ui.interact(rect, ui.make_persistent_id(label), Sense::click());
+                    let stroke = if resp.is_pointer_button_down_on() {
+                        Stroke::new(1.0, Color32::WHITE)
+                    } else {
+                        outline
+                    };
                     if resp.hovered() {
                         ui.painter()
-                            .rect_filled(r, 3.0, Color32::from_white_alpha(25));
+                            .rect_filled(rect, 3.0, Color32::from_white_alpha(20));
                     }
-                    ui.painter().rect_stroke(
-                        r,
-                        3.0,
-                        Stroke::new(1.0, Color32::from_rgb(0xaa, 0xaa, 0xaa)),
-                        egui::StrokeKind::Inside,
-                    );
+                    ui.painter()
+                        .rect_stroke(rect, 3.0, stroke, egui::StrokeKind::Inside);
                     ui.painter().text(
-                        r.center(),
+                        rect.center(),
                         Align2::CENTER_CENTER,
                         label,
                         FontId::proportional(13.0),
                         Color32::WHITE,
                     );
-                    if resp.clicked() {
-                        if matches!(c, Choice::Connect { .. }) {
-                            connect = true;
-                        } else {
-                            choice = Some(c);
-                        }
+                    resp.clicked()
+                };
+                for (label, x, c) in [
+                    ("New", 16.0, Choice::New),
+                    ("Open", 132.0, Choice::Open),
+                    ("Settings", 248.0, Choice::Settings),
+                ] {
+                    let r = Rect::from_min_size(
+                        Pos2::new(screen.left() + x, bottom - 16.0 - 32.0),
+                        Vec2::new(100.0, 32.0),
+                    );
+                    if button(ui, label, r) {
+                        choice = Some(c);
                     }
+                }
+                // server and password above the Connect button, right aligned
+                let mut connect = false;
+                let right = screen.right() - 16.0;
+                let field =
+                    |ui: &mut egui::Ui, label: &str, value: &mut String, secret: bool, top: f32| {
+                        let input = Rect::from_min_size(
+                            Pos2::new(right - 150.0, top + 4.0),
+                            Vec2::new(150.0, 24.0),
+                        );
+                        ui.painter().text(
+                            Pos2::new(input.left() - 8.0, top + 16.0),
+                            Align2::RIGHT_CENTER,
+                            label,
+                            FontId::proportional(12.0),
+                            Color32::WHITE,
+                        );
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(input), |ui| {
+                            let v = ui.visuals_mut();
+                            v.extreme_bg_color = Color32::from_black_alpha(178);
+                            v.widgets.inactive.bg_stroke = outline;
+                            v.widgets.hovered.bg_stroke = outline;
+                            let r = ui.add_sized(
+                                input.size(),
+                                egui::TextEdit::singleline(value).password(secret),
+                            );
+                            r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                        })
+                        .inner
+                    };
+                let fields_bottom = bottom - 49.0;
+                if field(ui, "Server:", &mut self.server, false, fields_bottom - 64.0) {
+                    connect = true;
+                }
+                if field(ui, "Password:", &mut self.pass, true, fields_bottom - 32.0) {
+                    connect = true;
+                }
+                let r = Rect::from_min_size(
+                    Pos2::new(right - 150.0, bottom - 16.0 - 32.0),
+                    Vec2::new(150.0, 32.0),
+                );
+                if button(ui, "Connect", r) {
+                    connect = true;
                 }
                 if connect && !self.server.trim().is_empty() {
                     choice = Some(Choice::Connect {
@@ -177,9 +184,4 @@ impl Splash {
             });
         choice
     }
-}
-
-#[allow(deprecated)]
-fn splash_id() -> egui::Id {
-    egui::Id::new("splash")
 }
