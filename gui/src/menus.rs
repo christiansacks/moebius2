@@ -1331,6 +1331,8 @@ impl App {
 fn scroll_menu(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     const EDGE: f32 = 20.0;
     let max_h = (ui.ctx().content_rect().bottom() - ui.max_rect().top() - 8.0).max(100.0);
+    // A solid (non-floating) bar takes its own strip, so it no longer covers the shortcut text.
+    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
     egui::ScrollArea::vertical()
         .max_height(max_h)
         .auto_shrink([true, true])
