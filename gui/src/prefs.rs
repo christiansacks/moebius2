@@ -25,6 +25,10 @@ pub struct Prefs {
     pub use_backup: bool,
     pub backup_folder: String,
     pub discord: bool,
+    /// Look for a newer release when the start screen opens.
+    pub check_updates: bool,
+    /// `release` or `beta` (see `update::Channel`).
+    pub update_channel: String,
     /// `None` means the built-in defaults.
     pub fkeys: Option<Vec<[u8; 12]>>,
     pub default_fkeys: usize,
@@ -53,6 +57,10 @@ impl Default for Prefs {
             use_backup: false,
             backup_folder: String::new(),
             discord: false,
+            check_updates: true,
+            update_channel: crate::update::Channel::default_for(env!("CARGO_PKG_VERSION"))
+                .name()
+                .to_string(),
             fkeys: None,
             default_fkeys: 5,
             server: "localhost".into(),
@@ -103,6 +111,8 @@ impl Prefs {
         b("chunked_undo", &mut p.chunked_undo);
         b("use_backup", &mut p.use_backup);
         b("discord", &mut p.discord);
+        b("check_updates", &mut p.check_updates);
+        s("update_channel", &mut p.update_channel);
         b("use_numpad", &mut p.use_numpad);
         b("use_shift", &mut p.use_shift);
         b("use_flashing_cursor", &mut p.use_flashing_cursor);
@@ -158,6 +168,8 @@ impl Prefs {
             ("chunked_undo".into(), Value::Bool(self.chunked_undo)),
             ("use_backup".into(), Value::Bool(self.use_backup)),
             ("discord".into(), Value::Bool(self.discord)),
+            ("check_updates".into(), Value::Bool(self.check_updates)),
+            ("update_channel".into(), s(&self.update_channel)),
             (
                 "scroll_margin".into(),
                 Value::Num(self.scroll_margin as f64),

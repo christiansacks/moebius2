@@ -130,6 +130,10 @@ python3 tools/gen_font_table.py /path/to/moebius   # built-in fonts + name looku
 | `moebius2-<v>-windows-x86_64.zip`, `-windows-x86.zip` | the three `.exe` files (the editor has the icon embedded and no console window); `x86` is the 32-bit build (`i686-pc-windows-msvc`) |
 | `moebius2-<v>-macos-universal.dmg` | `Moebius2.app` (Apple Silicon + Intel, ad-hoc signed) and the server / CLI in `bin/` |
 
+The start screen looks for a newer release (Preferences: "Check for New Versions at Startup" and
+"Update Channel"; a beta build follows the Beta channel by default). To see the "New Version
+Available" button without waiting for a release: `MOEBIUS_CHECK_VERSION=2.0.0-beta.0 moebius2`.
+
 `packaging/package.sh <platform> <version> [outdir]` runs the same steps locally. Not done yet:
 AppImage / installers, Apple notarisation, Windows code signing, a nightly "dev" channel.
 

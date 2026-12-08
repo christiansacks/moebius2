@@ -2,6 +2,11 @@
 
 Versions are shared by every crate in the workspace.
 
+## Unreleased
+
+- **Added:** "New Version Available" button on the start screen, with Preferences for turning the
+  check off and choosing the Release or Beta update channel (a beta build defaults to Beta).
+
 ## 2.0.0-beta.1 (2026-12-08)
 
 First public beta of the native Moebius²: an egui editor, a collaboration client and server, and a

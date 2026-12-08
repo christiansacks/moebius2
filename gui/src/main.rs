@@ -24,6 +24,7 @@ mod prefsdialog;
 mod splash;
 mod tiled;
 mod toolbar;
+mod update;
 
 use eframe::egui::{
     self, Align, Color32, ColorImage, FontData, FontDefinitions, FontFamily, FontId, Layout, Pos2,
@@ -210,6 +211,8 @@ struct App {
     layers_panel_h: f32,
     last_cursor: (i64, i64),
     share_rx: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
+    /// Pending look-up for a newer release (start screen only).
+    update_rx: Option<std::sync::mpsc::Receiver<Option<update::Release>>>,
     presence: Option<discord::Presence>,
     next_backup: Instant,
     last_backup: Option<Vec<u8>>,
@@ -387,6 +390,12 @@ impl App {
         } else {
             Some(Box::new(splash::Splash::new(ctx, &prefs.server)))
         };
+        let update_rx = (splash.is_some() && prefs.check_updates).then(|| {
+            // MOEBIUS_CHECK_VERSION pretends to be another version, to see the button
+            let current = std::env::var("MOEBIUS_CHECK_VERSION")
+                .unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string());
+            update::check(&current, update::Channel::from_name(&prefs.update_channel))
+        });
         let ed = make_editor(doc, &prefs, None);
         let font = render::Font::for_document(&ed.doc);
         let tex =
@@ -521,6 +530,7 @@ impl App {
             layers_panel_h: LAYERS_PANEL,
             last_cursor: (0, 0),
             share_rx: None,
+            update_rx,
             presence: None,
             next_backup: Instant::now() + std::time::Duration::from_secs(3600),
             last_backup: None,
@@ -1554,6 +1564,20 @@ impl App {
 
     /// The start screen fills the (small, fixed-size) window until a choice is made.
     fn splash_ui(&mut self, root: &mut egui::Ui, ctx: &egui::Context) {
+        if let Some(rx) = &self.update_rx {
+            match rx.try_recv() {
+                Ok(found) => {
+                    if let (Some(s), Some(r)) = (self.splash.as_mut(), found) {
+                        s.update = Some(r);
+                    }
+                    self.update_rx = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(250))
+                }
+                Err(_) => self.update_rx = None,
+            }
+        }
         let choice = self.splash.as_mut().and_then(|s| s.show(root));
         match choice {
             Some(splash::Choice::Settings) => self.run(menus::Cmd::Preferences),

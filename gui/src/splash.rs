@@ -26,6 +26,9 @@ pub struct Splash {
     start: Instant,
     pub server: String,
     pub pass: String,
+    /// A newer release, once the look-up has found one: shows the "New Version Available" button.
+    pub update: Option<crate::update::Release>,
+    update_shown: Option<Instant>,
 }
 
 /// Cells drawn per second while the art builds up (the legacy loop draws 30 cells per frame).
@@ -51,6 +54,8 @@ impl Splash {
             start: Instant::now(),
             server: server.to_string(),
             pass: String::new(),
+            update: None,
+            update_shown: None,
         }
     }
 
@@ -131,6 +136,49 @@ impl Splash {
                     if button(ui, label, r) {
                         choice = Some(c);
                     }
+                }
+                // "New Version Available" slides down from the top right and glows
+                if let Some(release) = &self.update {
+                    let since = *self.update_shown.get_or_insert_with(Instant::now);
+                    let a = since.elapsed().as_secs_f32();
+                    let slide = (a / 0.5).min(1.0);
+                    let top = screen.top() - 32.0 + 47.0 * (1.0 - (1.0 - slide) * (1.0 - slide));
+                    let rect = Rect::from_min_size(
+                        Pos2::new(screen.right() - 16.0 - 150.0, top),
+                        Vec2::new(150.0, 32.0),
+                    );
+                    let resp =
+                        ui.interact(rect, ui.make_persistent_id("new_version"), Sense::click());
+                    let pulse = 0.5 + 0.5 * (a * std::f32::consts::TAU).sin();
+                    let glow = Color32::from_rgba_unmultiplied(
+                        0xff,
+                        0xd8,
+                        0x4a,
+                        (60.0 + 120.0 * pulse) as u8,
+                    );
+                    ui.painter()
+                        .rect_filled(rect.expand(3.0), 5.0, glow.gamma_multiply(0.35));
+                    ui.painter()
+                        .rect_filled(rect, 3.0, Color32::from_black_alpha(200));
+                    ui.painter().rect_stroke(
+                        rect,
+                        3.0,
+                        Stroke::new(1.5, glow),
+                        egui::StrokeKind::Inside,
+                    );
+                    ui.painter().text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        "New Version Available",
+                        FontId::proportional(13.0),
+                        Color32::WHITE,
+                    );
+                    let resp = resp.on_hover_text(format!("Moebius² {}", release.version));
+                    if resp.clicked() {
+                        ui.ctx()
+                            .open_url(egui::OpenUrl::new_tab(release.url.clone()));
+                    }
+                    ui.ctx().request_repaint();
                 }
                 // server and password above the Connect button, right aligned
                 let mut connect = false;

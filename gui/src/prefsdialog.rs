@@ -114,6 +114,22 @@ impl PrefsDialog {
                         ui.checkbox(&mut d.use_pixel_aliasing, "Smooth Blocks When Zooming");
                         ui.checkbox(&mut d.smallscale_guide, "80×25 Guide Turned on by Default");
                         ui.checkbox(&mut d.discord, "Use Discord Rich Presence");
+                        ui.checkbox(&mut d.check_updates, "Check for New Versions at Startup");
+                        ui.horizontal(|ui| {
+                            ui.label("Update Channel");
+                            let label = |c: &str| if c == "beta" { "Beta" } else { "Release" };
+                            egui::ComboBox::from_id_salt("update_channel")
+                                .selected_text(label(&d.update_channel))
+                                .show_ui(ui, |ui| {
+                                    for c in ["release", "beta"] {
+                                        ui.selectable_value(
+                                            &mut d.update_channel,
+                                            c.to_string(),
+                                            label(c),
+                                        );
+                                    }
+                                });
+                        });
                         ui.checkbox(&mut d.use_backup, "Save Hourly Timestamped Backups");
                         if ui.button("Choose Backup Folder…").clicked() {
                             let start = if d.backup_folder.is_empty() {
