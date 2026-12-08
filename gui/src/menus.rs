@@ -447,7 +447,8 @@ impl App {
     }
 
     pub(crate) fn is_dirty(&self) -> bool {
-        self.hash != self.saved_hash
+        // A shared document lives on the server, so (as in the legacy app) it is never "unsaved".
+        self.session.is_none() && self.hash != self.saved_hash
     }
 
     pub(crate) fn proceed(&mut self, pending: Pending) {
