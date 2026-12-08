@@ -21,6 +21,7 @@ use std::path::Path;
 pub enum Cmd {
     New,
     Open,
+    OpenCurrent,
     Save,
     SaveAs,
     SaveWithoutSauce,
@@ -161,6 +162,7 @@ fn shortcuts() -> Vec<(KeyboardShortcut, Cmd)> {
         (sc(Modifiers::ALT, Key::A), SelectAttribute),
         (sc(CTRL, Key::K), Crop),
         (sc(CTRL, Key::O), Open),
+        (sc(cs, Key::O), OpenCurrent),
         (sc(CTRL, Key::S), Save),
         (sc(CTRL, Key::I), EditSauce),
         (sc(CTRL, Key::E), IceColors),
@@ -482,7 +484,15 @@ impl App {
         use Cmd::*;
         match cmd {
             New => self.guard(Pending::New),
-            Open => self.guard(Pending::Open),
+            Open => {
+                // like the legacy "Open…": the file opens in another window
+                self.open_in_new = true;
+                self.proceed(Pending::Open);
+            }
+            OpenCurrent => {
+                self.open_in_new = false;
+                self.guard(Pending::Open);
+            }
             Save => match self.path.clone() {
                 Some(p) => self.handle_path(PathKind::SaveAs, &p),
                 None => self.save_dialog(PathKind::SaveAs, "ans"),
@@ -778,6 +788,7 @@ impl App {
                 self.item(ui, "Duplicate as New Document", Duplicate);
                 ui.separator();
                 self.item(ui, "Open…", Open);
+                self.item(ui, "Open in Current Window…", OpenCurrent);
                 self.item_if(ui, self.path.is_some(), "Revert to Last Save", Revert);
                 self.item_if(ui, self.path.is_some(), "Show File in Folder", ShowInFolder);
                 ui.separator();

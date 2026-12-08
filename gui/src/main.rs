@@ -200,6 +200,8 @@ struct App {
     font_panel_h: f32,
     splash: Option<Box<splash::Splash>>,
     launch: Option<Start>,
+    /// The next file chosen in the Open dialog goes to a new window.
+    open_in_new: bool,
     font_above: bool,
 }
 
@@ -354,7 +356,7 @@ impl App {
         let cli = parse_cli();
         let arg = cli.path.clone();
         let doc = match &arg {
-            Some(path) => load_document(path).expect("cannot open file"),
+            Some(path) => load_document_cols(path, cli.columns).expect("cannot open file"),
             None => Document::new(80, prefs.new_document_rows),
         };
         let path = arg.clone();
@@ -479,6 +481,7 @@ impl App {
             dialog: Dialog::None,
             splash,
             launch: cli.start,
+            open_in_new: false,
             session: None,
             chat_input: String::new(),
             chat_log: Vec::new(),
@@ -579,6 +582,19 @@ impl App {
 
     fn open_picked(&mut self, path: &Path, columns: Option<usize>, temp: bool) {
         let p = path.display().to_string();
+        if self.open_in_new {
+            self.open_in_new = false;
+            let mut cmd = std::process::Command::new(
+                std::env::current_exe().unwrap_or_else(|_| "moebius2-gui".into()),
+            );
+            if let Some(c) = columns {
+                cmd.arg("--columns").arg(c.to_string());
+            }
+            if let Err(e) = cmd.arg(&p).spawn() {
+                self.dialog = Dialog::Message(format!("Could not start a new window: {e}"));
+            }
+            return;
+        }
         match load_document_cols(&p, columns) {
             Ok(doc) => {
                 self.replace_document(doc, if temp { None } else { Some(p.clone()) });
@@ -1804,6 +1820,7 @@ enum Start {
 struct Cli {
     path: Option<String>,
     start: Option<Start>,
+    columns: Option<usize>,
 }
 
 /// `moebius2-gui [file]`, or the options the start screen passes to the main window it launches.
@@ -1811,11 +1828,13 @@ fn parse_cli() -> Cli {
     let mut cli = Cli {
         path: None,
         start: None,
+        columns: None,
     };
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--start-new" => cli.start = Some(Start::New),
+            "--columns" => cli.columns = args.next().and_then(|v| v.parse().ok()),
             "--start-open" => cli.start = Some(Start::Open),
             "--connect" => {
                 cli.start = Some(Start::Connect {
