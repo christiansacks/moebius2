@@ -2,7 +2,7 @@
 
 Versions are shared by every crate in the workspace.
 
-## Unreleased
+## 2.0.0-beta.2 (2026-12-08)
 
 - **Added:** "New Version Available" button on the start screen, with Preferences for turning the
   check off and choosing the Release or Beta update channel (a beta build defaults to Beta).
