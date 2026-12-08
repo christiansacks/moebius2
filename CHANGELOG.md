@@ -2,12 +2,14 @@
 
 Versions are shared by every crate in the workspace.
 
-## Unreleased
+## 0.3.0-beta.0
+
+First packaged build (a dry run of the release workflow): the egui editor, collaboration client and
+server, release packaging. Not for general use.
 
 - **Added:** release packaging: `packaging/package.sh` and a tag-triggered release workflow that
   builds Linux (x86-64, arm64), Windows and macOS (universal) archives and opens a draft release.
   The editor has a window icon, and the Windows build embeds the icon and has no console window.
-
 - **Changed:** the editor's executable is now `moebius2` (was `moebius2-gui`) and the command-line
   converter is `moebius2-cli` (was `moebius2`).
 - **Fixed:** `moebius2-server` served the joint at `/<file name>` unless `--path` was given, so a
