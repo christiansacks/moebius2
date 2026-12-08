@@ -29,6 +29,7 @@ use eframe::egui::{
 use libtextmode::document::{Block, Document, PaletteKind, BLANK};
 use libtextmode::formats::{self, Format};
 use libtextmode::json::Value;
+use libtextmode::palette::Rgb;
 use libtextmode::{png, render};
 use moebius2_editor::{CursorMode, Editor, PointerOutcome, Session, Tool};
 use std::path::Path;
@@ -196,7 +197,7 @@ struct App {
     start: Instant,
     input: input::PointerState,
     last_paint_ms: f32,
-    fkeys_key: (u8, u8, usize),
+    fkeys_key: (u8, u8, usize, Option<Rgb>, Option<Rgb>),
     canvas_rect: Rect,
     scroll: Vec2,
     view_size: Vec2,
@@ -507,7 +508,7 @@ impl App {
             start: Instant::now(),
             input: input::PointerState::default(),
             last_paint_ms: 0.0,
-            fkeys_key: (255, 255, usize::MAX),
+            fkeys_key: (255, 255, usize::MAX, None, None),
             canvas_rect: Rect::ZERO,
             scroll: Vec2::ZERO,
             view_size: Vec2::ZERO,
@@ -568,7 +569,8 @@ impl App {
             self.last_paint_ms = t.elapsed().as_secs_f32() * 1000.0;
             self.fkeys_key.2 = usize::MAX;
         }
-        let key = (self.ed.colors.fg, self.ed.colors.bg, self.ed.fkey_index);
+        let c = &self.ed.colors;
+        let key = (c.fg, c.bg, self.ed.fkey_index, c.fg_rgb, c.bg_rgb);
         if key != self.fkeys_key {
             self.fkeys_key = key;
             let mut d = Document::new(12, 1);
@@ -578,6 +580,10 @@ impl App {
                     code,
                     fg: self.ed.colors.fg,
                     bg: self.ed.colors.bg,
+                    fg_rgb: self.ed.colors.fg_rgb,
+                    bg_rgb: self.ed.colors.bg_rgb,
+                    fg_idx: self.ed.colors.fg_idx,
+                    bg_idx: self.ed.colors.bg_idx,
                     ..BLANK
                 };
             }

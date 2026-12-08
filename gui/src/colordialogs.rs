@@ -47,7 +47,7 @@ impl ColorPicker {
             ctx,
             "colors256",
             "256 Colors",
-            Vec2::new(240.0, 358.0),
+            Vec2::new(226.0, 318.0),
             false,
             true,
             |ui| {
