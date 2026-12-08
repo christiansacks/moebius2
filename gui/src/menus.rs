@@ -854,7 +854,11 @@ impl App {
             ToggleToolbar => self.show_toolbar = !self.show_toolbar,
             TogglePreview => self.show_preview = !self.show_preview,
             ToggleLayersPanel => self.show_layers = !self.show_layers,
-            ToggleChat => self.show_chat = !self.show_chat,
+            ToggleChat => {
+                if self.session.is_some() {
+                    self.show_chat = !self.show_chat;
+                }
+            }
             ScrollWithCursor => self.scroll_with_cursor = !self.scroll_with_cursor,
             ToggleAnimation => {
                 if self.ed.doc.animation.is_none() {
@@ -1292,7 +1296,9 @@ impl App {
             });
             ui.menu_button("Network", |ui| {
                 self.item(ui, "Connect to Server…", Connect);
-                self.check(ui, "Toggle Chat Window", self.show_chat, ToggleChat);
+                ui.add_enabled_ui(self.session.is_some(), |ui| {
+                    self.check(ui, "Toggle Chat Window", self.show_chat, ToggleChat);
+                });
             });
             ui.menu_button("Help", |ui| {
                 self.item(

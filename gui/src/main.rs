@@ -454,7 +454,7 @@ impl App {
             show_toolbar: true,
             show_preview: true,
             show_layers: true,
-            show_chat: true,
+            show_chat: false,
             guides,
             grid: None,
             sample_tex: tex("sample"),
@@ -593,6 +593,7 @@ impl App {
 
     fn replace_document(&mut self, doc: Document, path: Option<String>) {
         self.session = None;
+        self.show_chat = false;
         self.anim.stop();
         self.ed = make_editor(doc, &self.prefs, Some(&self.ed));
         self.path = path;
@@ -607,7 +608,10 @@ impl App {
         self.prefs.save();
         let (n, g) = (self.prefs.nick.clone(), self.prefs.group.clone());
         match Session::connect(&mut self.ed, server, &n, &g, pass) {
-            Ok(session) => self.session = Some(session),
+            Ok(session) => {
+                self.session = Some(session);
+                self.show_chat = true;
+            }
             Err(e) => self.dialog = Dialog::Message(format!("Could not connect to {server}: {e}")),
         }
     }
