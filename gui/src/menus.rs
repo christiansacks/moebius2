@@ -1006,7 +1006,7 @@ impl App {
         let op = self.ed.cursor.mode == CursorMode::Operation;
         let sel = self.ed.cursor.mode == CursorMode::Selection;
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("File", |ui| {
+            ui.menu_button("File", |ui| scroll_menu(ui, |ui| {
                 self.item(ui, "New", New);
                 self.item(ui, "Duplicate as New Document", Duplicate);
                 ui.separator();
@@ -1031,8 +1031,8 @@ impl App {
                 self.item(ui, "Preferences…", Preferences);
                 ui.separator();
                 self.item(ui, "Quit", Quit);
-            });
-            ui.menu_button("Edit", |ui| {
+            }));
+            ui.menu_button("Edit", |ui| scroll_menu(ui, |ui| {
                 if ui
                     .add_enabled(self.ed.can_undo(), egui::Button::new("Undo"))
                     .clicked()
@@ -1113,8 +1113,8 @@ impl App {
                 self.item(ui, "Scroll Canvas Left", Scroll(ScrollId::Left));
                 ui.separator();
                 self.item(ui, "Set Canvas Size…", CanvasSize);
-            });
-            ui.menu_button("Selection", |ui| {
+            }));
+            ui.menu_button("Selection", |ui| scroll_menu(ui, |ui| {
                 self.item(ui, "Select All", SelectAll);
                 self.item_if(ui, sel || op, "Deselect", Deselect);
                 ui.separator();
@@ -1156,8 +1156,8 @@ impl App {
                         self.ed.op_underneath(u);
                     }
                 });
-            });
-            ui.menu_button("Colors", |ui| {
+            }));
+            ui.menu_button("Colors", |ui| scroll_menu(ui, |ui| {
                 self.item(ui, "Select Attribute", SelectAttribute);
                 ui.separator();
                 self.item(ui, "Use Attribute Under Cursor", AttributeUnderCursor);
@@ -1187,8 +1187,8 @@ impl App {
                 );
                 ui.separator();
                 self.item(ui, "Remove iCE Colors as New Document", RemoveIce);
-            });
-            ui.menu_button("View", |ui| {
+            }));
+            ui.menu_button("View", |ui| scroll_menu(ui, |ui| {
                 self.item(ui, "Keyboard Mode", Tool(ToolId::Keyboard));
                 self.item(ui, "Brush Mode", Tool(ToolId::Brush));
                 self.item(ui, "Shifter Mode", Tool(ToolId::Shifter));
@@ -1225,9 +1225,9 @@ impl App {
                 self.item(ui, "Zoom In", ZoomIn);
                 self.item(ui, "Zoom Out", ZoomOut);
                 ui.separator();
-                ui.menu_button("Change Font", |ui| {
+                ui.menu_button("Change Font", |ui| scroll_menu(ui, |ui| {
                     for (title, fonts) in FONT_MENU {
-                        ui.menu_button(*title, |ui| {
+                        ui.menu_button(*title, |ui| scroll_menu(ui, |ui| {
                             for (name, h) in *fonts {
                                 let on = self.ed.doc.font_name == *name;
                                 if ui.selectable_label(on, format!("{name} (8×{h})")).clicked() {
@@ -1235,9 +1235,9 @@ impl App {
                                     ui.close();
                                 }
                             }
-                        });
+                        }));
                     }
-                });
+                }));
                 ui.separator();
                 self.item(ui, "Open Reference Image…", OpenReference);
                 self.item_if(
@@ -1248,7 +1248,7 @@ impl App {
                 );
                 self.item_if(ui, self.ref_tex.is_some(), "Clear", ClearReference);
                 ui.separator();
-                ui.menu_button("Guides", |ui| {
+                ui.menu_button("Guides", |ui| scroll_menu(ui, |ui| {
                     for (i, label) in [
                         "Smallscale (80×25)",
                         "Square (80×40)",
@@ -1270,9 +1270,9 @@ impl App {
                             self.grid = if on { Some(n) } else { None };
                         }
                     }
-                });
-            });
-            ui.menu_button("Layer", |ui| {
+                }));
+            }));
+            ui.menu_button("Layer", |ui| scroll_menu(ui, |ui| {
                 let n = self.ed.layer_count();
                 let active = self.ed.active_layer as i64;
                 self.item(ui, "Add Layer", LayerAdd);
@@ -1284,8 +1284,8 @@ impl App {
                 ui.separator();
                 self.item_if(ui, active > 0, "Merge Down", MergeDown);
                 self.item_if(ui, n > 1, "Flatten All Layers", Flatten);
-            });
-            ui.menu_button("Font", |ui| {
+            }));
+            ui.menu_button("Font", |ui| scroll_menu(ui, |ui| {
                 let name = self
                     .picker
                     .current_name()
@@ -1294,14 +1294,14 @@ impl App {
                 ui.add_enabled(false, egui::Button::new(name));
                 ui.separator();
                 self.item(ui, "Choose Font…", ChooseFont);
-            });
-            ui.menu_button("Network", |ui| {
+            }));
+            ui.menu_button("Network", |ui| scroll_menu(ui, |ui| {
                 self.item(ui, "Connect to Server…", Connect);
                 ui.add_enabled_ui(self.session.is_some(), |ui| {
                     self.check(ui, "Toggle Chat Window", self.show_chat, ToggleChat);
                 });
-            });
-            ui.menu_button("Help", |ui| {
+            }));
+            ui.menu_button("Help", |ui| scroll_menu(ui, |ui| {
                 self.item(
                     ui,
                     "How to Start a Server",
@@ -1321,9 +1321,43 @@ impl App {
                 self.item(ui, "Changelog", Art(ArtId::Changelog));
                 ui.separator();
                 self.item(ui, "About Moebius²", About);
-            });
+            }));
         });
     }
+}
+
+/// Menu bodies taller than the window scroll: with the mouse wheel, or by holding the pointer
+/// near the top or bottom edge (like the legacy menus).
+fn scroll_menu(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    const EDGE: f32 = 20.0;
+    let max_h = (ui.ctx().content_rect().bottom() - ui.max_rect().top() - 8.0).max(100.0);
+    egui::ScrollArea::vertical()
+        .max_height(max_h)
+        .auto_shrink([true, true])
+        .show(ui, |ui| {
+            add(ui);
+            let view = ui.clip_rect();
+            if ui.min_rect().height() <= view.height() + 1.0 {
+                return;
+            }
+            let Some(p) = ui.ctx().pointer_hover_pos() else {
+                return;
+            };
+            if p.x < view.left() || p.x > view.right() {
+                return;
+            }
+            let d = if p.y >= view.top() && p.y < view.top() + EDGE {
+                EDGE - (p.y - view.top())
+            } else if p.y <= view.bottom() && p.y > view.bottom() - EDGE {
+                -(EDGE - (view.bottom() - p.y))
+            } else {
+                0.0
+            };
+            if d != 0.0 {
+                ui.scroll_with_delta(egui::vec2(0.0, d));
+                ui.ctx().request_repaint();
+            }
+        });
 }
 
 #[cfg(test)]
