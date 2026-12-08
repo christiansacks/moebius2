@@ -358,7 +358,12 @@ impl App {
         let arg = cli.path.clone();
         let doc = match &arg {
             Some(path) => load_document_cols(path, cli.columns).expect("cannot open file"),
-            None => Document::new(80, prefs.new_document_rows),
+            None => {
+                let mut doc = Document::new(80, prefs.new_document_rows);
+                doc.author = prefs.nick.clone();
+                doc.group = prefs.group.clone();
+                doc
+            }
         };
         let path = arg.clone();
         let splash = if arg.is_some() || cli.start.is_some() {

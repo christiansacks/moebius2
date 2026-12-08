@@ -396,7 +396,10 @@ impl App {
     }
 
     pub(crate) fn new_document(&mut self) {
-        let doc = Document::new(80, self.prefs.new_document_rows);
+        let mut doc = Document::new(80, self.prefs.new_document_rows);
+        // like the legacy app, new documents are credited to the nickname and group in the preferences
+        doc.author = self.prefs.nick.clone();
+        doc.group = self.prefs.group.clone();
         self.replace_document(doc, None);
     }
 
