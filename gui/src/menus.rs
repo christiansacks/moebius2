@@ -89,6 +89,23 @@ pub enum Cmd {
     XtermBase16,
     ChooseFont,
     Connect,
+    ToggleStatus,
+    ToggleToolbar,
+    TogglePreview,
+    ToggleLayersPanel,
+    ToggleAnimation,
+    ToggleChat,
+    Fullscreen,
+    LayerAdd,
+    LayerDuplicate,
+    LayerDelete,
+    LayerUp,
+    LayerDown,
+    MergeDown,
+    Flatten,
+    OpTransparent,
+    OpOver,
+    OpUnderneath,
     About,
     Art(ArtId),
     Url(&'static str),
@@ -143,7 +160,7 @@ fn shortcuts() -> Vec<(KeyboardShortcut, Cmd)> {
     use Cmd::*;
     let ca = Modifiers::COMMAND | Modifiers::ALT;
     let cs = Modifiers::COMMAND | Modifiers::SHIFT;
-    vec![
+    let mut list = vec![
         (sc(cs, Key::S), SaveAs),
         (sc(cs, Key::E), ExportPng),
         (sc(cs, Key::U), ExportUtf8),
@@ -204,7 +221,53 @@ fn shortcuts() -> Vec<(KeyboardShortcut, Cmd)> {
         (sc(Modifiers::ALT, Key::Minus), BrushSmaller),
         (sc(Modifiers::ALT, Key::Num0), BrushReset),
         (sc(cs, Key::T), ChooseFont),
-    ]
+        (sc(cs, Key::A), ExportApng),
+        (sc(cs, Key::L), ToggleLayersPanel),
+        (sc(cs, Key::M), ToggleAnimation),
+        (sc(cs, Key::N), LayerAdd),
+        (sc(cs, Key::D), MergeDown),
+        (sc(cs, Key::F), Flatten),
+        (sc(ca, Key::P), TogglePreview),
+        (sc(ca, Key::S), Connect),
+        (sc(ca, Key::F), Fullscreen),
+        (sc(CTRL, Key::J), LayerDuplicate),
+        (sc(CTRL, Key::PageUp), LayerUp),
+        (sc(CTRL, Key::PageDown), LayerDown),
+        (sc(CTRL, Key::OpenBracket), ToggleChat),
+        (sc(CTRL, Key::T), ToggleToolbar),
+        (sc(CTRL, Key::Tab), ToggleReference),
+        (sc(CTRL, Key::Comma), PrevCharSet),
+        (sc(CTRL, Key::Period), NextCharSet),
+        (sc(CTRL, Key::Slash), DefaultCharSet),
+        (sc(CTRL, Key::Slash), ToggleStatus),
+        (
+            sc(Modifiers::ALT | Modifiers::SHIFT, Key::E),
+            Line(LineCommandId::EraseColumn),
+        ),
+        (sc(Modifiers::NONE, Key::Insert), ToggleInsert),
+        // single-key accelerators: only live in the modes where the legacy menu enables them
+        (sc(Modifiers::NONE, Key::C), CopyBlock),
+        (sc(Modifiers::NONE, Key::M), MoveBlock),
+        (sc(Modifiers::NONE, Key::F), FillSelection),
+        (sc(Modifiers::NONE, Key::E), EraseSelection),
+        (sc(Modifiers::NONE, Key::S), Stamp),
+        (sc(Modifiers::NONE, Key::Enter), Place),
+        (sc(Modifiers::NONE, Key::R), Rotate),
+        (sc(Modifiers::NONE, Key::X), FlipX),
+        (sc(Modifiers::NONE, Key::Y), FlipY),
+        (sc(Modifiers::NONE, Key::Equals), Center),
+        (sc(Modifiers::NONE, Key::T), OpTransparent),
+        (sc(Modifiers::NONE, Key::O), OpOver),
+        (sc(Modifiers::NONE, Key::U), OpUnderneath),
+        (sc(Modifiers::NONE, Key::K), Tool(ToolId::Keyboard)),
+        (sc(Modifiers::NONE, Key::B), Tool(ToolId::Brush)),
+        (sc(Modifiers::NONE, Key::I), Tool(ToolId::Shifter)),
+        (sc(Modifiers::NONE, Key::P), Tool(ToolId::Fill)),
+    ];
+    // egui ignores an extra Shift when matching, so more specific shortcuts must be tried first
+    let weight = |m: Modifiers| u8::from(m.command || m.ctrl) + u8::from(m.alt) + u8::from(m.shift);
+    list.sort_by_key(|(s, _)| std::cmp::Reverse(weight(s.modifiers)));
+    list
 }
 
 impl App {
@@ -214,9 +277,39 @@ impl App {
             return;
         }
         for (shortcut, cmd) in shortcuts() {
+            if !self.shortcut_enabled(cmd) {
+                continue;
+            }
             if ctx.input_mut(|i| i.consume_shortcut(&shortcut)) {
+                if shortcut.modifiers == Modifiers::NONE {
+                    // the key's text must not also be typed into the canvas
+                    ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(_))));
+                }
                 self.run(cmd);
             }
+        }
+    }
+
+    /// The legacy menu enables and disables accelerators with the tool and cursor mode; the
+    /// single-letter ones would otherwise swallow typing.
+    fn shortcut_enabled(&self, cmd: Cmd) -> bool {
+        use moebius2_editor::Tool;
+        use Cmd::*;
+        let mode = self.ed.cursor.mode;
+        let tool = self.ed.tool;
+        let selecting = tool == Some(Tool::Select) && mode == CursorMode::Selection;
+        let operating = mode == CursorMode::Operation;
+        let editing =
+            (tool == Some(Tool::Select) && mode == CursorMode::Editing) || tool == Some(Tool::Font);
+        match cmd {
+            MoveBlock | CopyBlock | FillSelection | EraseSelection => selecting,
+            Stamp | Place | Rotate | FlipX | FlipY | Center | OpTransparent | OpOver
+            | OpUnderneath => operating,
+            Tool(_) => !matches!(tool, Some(Tool::Select) | Some(Tool::Font)),
+            PrevCharSet | NextCharSet | DefaultCharSet | Line(_) | Scroll(_) => editing,
+            Preferences | ToggleStatus => !editing,
+            ToggleInsert => true,
+            _ => true,
         }
     }
 
@@ -703,6 +796,76 @@ impl App {
             }
             XtermBase16 => self.ed.doc.xterm_base16 = !self.ed.doc.xterm_base16,
             ChooseFont => self.picker.open = true,
+            ToggleStatus => self.show_status = !self.show_status,
+            ToggleToolbar => self.show_toolbar = !self.show_toolbar,
+            TogglePreview => self.show_preview = !self.show_preview,
+            ToggleLayersPanel => self.show_layers = !self.show_layers,
+            ToggleChat => self.show_chat = !self.show_chat,
+            ToggleAnimation => {
+                if self.ed.doc.animation.is_none() {
+                    self.ed.enable_animation_mode();
+                } else {
+                    self.anim.stop();
+                    self.ed.disable_animation_mode();
+                }
+            }
+            Fullscreen => {
+                let on = self.ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                self.ctx
+                    .send_viewport_cmd(egui::ViewportCommand::Fullscreen(!on));
+            }
+            LayerAdd => {
+                self.ed.ensure_layers();
+                self.ed.add_layer(None);
+            }
+            LayerDuplicate => self.ed.duplicate_layer(),
+            LayerDelete => {
+                if self.ed.layer_count() > 1 {
+                    self.ed.delete_layer(self.ed.active_layer as i64);
+                }
+            }
+            LayerUp => {
+                let a = self.ed.active_layer as i64;
+                if a + 1 < self.ed.layer_count() as i64 {
+                    self.ed.move_layer_up(a);
+                }
+            }
+            LayerDown => {
+                let a = self.ed.active_layer as i64;
+                if a > 0 {
+                    self.ed.move_layer_down(a);
+                }
+            }
+            MergeDown => {
+                let a = self.ed.active_layer as i64;
+                if a > 0 {
+                    self.ed.merge_layer_down(a);
+                }
+            }
+            Flatten => {
+                if self.ed.layer_count() > 1 {
+                    self.ed.merge_all_layers();
+                }
+            }
+            OpTransparent => {
+                let t = self
+                    .ed
+                    .cursor
+                    .operation
+                    .as_ref()
+                    .is_some_and(|o| o.transparent);
+                self.ed.op_transparent(!t);
+            }
+            OpOver => self.ed.op_over(true),
+            OpUnderneath => {
+                let u = self
+                    .ed
+                    .cursor
+                    .operation
+                    .as_ref()
+                    .is_some_and(|o| o.underneath);
+                self.ed.op_underneath(!u);
+            }
             Connect => {
                 self.dialog = Dialog::Connect {
                     server: "localhost".into(),
@@ -968,19 +1131,16 @@ impl App {
                 self.item(ui, "Shifter Mode", Tool(ToolId::Shifter));
                 self.item(ui, "Paintbucket Mode", Tool(ToolId::Fill));
                 ui.separator();
-                ui.checkbox(&mut self.show_status, "Show Status Bar");
-                ui.checkbox(&mut self.show_toolbar, "Show Tool Bar");
-                ui.checkbox(&mut self.show_preview, "Show Preview");
-                ui.checkbox(&mut self.show_layers, "Show Layers Panel");
-                let mut anim = self.ed.doc.animation.is_some();
-                if ui.checkbox(&mut anim, "Animation Mode").changed() {
-                    if anim {
-                        self.ed.enable_animation_mode();
-                    } else {
-                        self.anim.stop();
-                        self.ed.disable_animation_mode();
-                    }
-                }
+                self.check(ui, "Show Status Bar", self.show_status, ToggleStatus);
+                self.check(ui, "Show Tool Bar", self.show_toolbar, ToggleToolbar);
+                self.check(ui, "Show Preview", self.show_preview, TogglePreview);
+                self.check(ui, "Show Layers Panel", self.show_layers, ToggleLayersPanel);
+                self.check(
+                    ui,
+                    "Animation Mode",
+                    self.ed.doc.animation.is_some(),
+                    ToggleAnimation,
+                );
                 ui.separator();
                 self.item(ui, "Previous Character Set", PrevCharSet);
                 self.item(ui, "Next Character Set", NextCharSet);
@@ -1046,52 +1206,15 @@ impl App {
             ui.menu_button("Layer", |ui| {
                 let n = self.ed.layer_count();
                 let active = self.ed.active_layer as i64;
-                if ui.button("Add Layer").clicked() {
-                    self.ed.ensure_layers();
-                    self.ed.add_layer(None);
-                    ui.close();
-                }
-                if ui.button("Duplicate Layer").clicked() {
-                    self.ed.duplicate_layer();
-                    ui.close();
-                }
-                if ui
-                    .add_enabled(n > 1, egui::Button::new("Delete Layer"))
-                    .clicked()
-                {
-                    self.ed.delete_layer(active);
-                    ui.close();
-                }
+                self.item(ui, "Add Layer", LayerAdd);
+                self.item(ui, "Duplicate Layer", LayerDuplicate);
+                self.item_if(ui, n > 1, "Delete Layer", LayerDelete);
                 ui.separator();
-                if ui
-                    .add_enabled(active + 1 < n as i64, egui::Button::new("Move Layer Up"))
-                    .clicked()
-                {
-                    self.ed.move_layer_up(active);
-                    ui.close();
-                }
-                if ui
-                    .add_enabled(active > 0, egui::Button::new("Move Layer Down"))
-                    .clicked()
-                {
-                    self.ed.move_layer_down(active);
-                    ui.close();
-                }
+                self.item_if(ui, active + 1 < n as i64, "Move Layer Up", LayerUp);
+                self.item_if(ui, active > 0, "Move Layer Down", LayerDown);
                 ui.separator();
-                if ui
-                    .add_enabled(active > 0, egui::Button::new("Merge Down"))
-                    .clicked()
-                {
-                    self.ed.merge_layer_down(active);
-                    ui.close();
-                }
-                if ui
-                    .add_enabled(n > 1, egui::Button::new("Flatten All Layers"))
-                    .clicked()
-                {
-                    self.ed.merge_all_layers();
-                    ui.close();
-                }
+                self.item_if(ui, active > 0, "Merge Down", MergeDown);
+                self.item_if(ui, n > 1, "Flatten All Layers", Flatten);
             });
             ui.menu_button("Font", |ui| {
                 let name = self
@@ -1105,7 +1228,7 @@ impl App {
             });
             ui.menu_button("Network", |ui| {
                 self.item(ui, "Connect to Server…", Connect);
-                ui.checkbox(&mut self.show_chat, "Toggle Chat Window");
+                self.check(ui, "Toggle Chat Window", self.show_chat, ToggleChat);
             });
             ui.menu_button("Help", |ui| {
                 self.item(
@@ -1129,5 +1252,25 @@ impl App {
                 self.item(ui, "About Moebius²", About);
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn more_specific_shortcuts_are_tried_first() {
+        let list = shortcuts();
+        let at = |m: Modifiers, k: Key| {
+            list.iter()
+                .position(|(s, _)| s.modifiers == m && s.logical_key == k)
+                .unwrap()
+        };
+        let cs = Modifiers::COMMAND | Modifiers::SHIFT;
+        // egui ignores an extra Shift, so Ctrl+Shift+O must not be taken by Ctrl+O
+        assert!(at(cs, Key::O) < at(Modifiers::COMMAND, Key::O));
+        assert!(at(cs, Key::N) < at(Modifiers::COMMAND, Key::N));
+        assert!(at(Modifiers::ALT | Modifiers::SHIFT, Key::E) < at(Modifiers::ALT, Key::E));
     }
 }
