@@ -1713,6 +1713,10 @@ impl eframe::App for App {
             ctx.request_repaint_after(wait);
         }
         self.refresh();
+        if self.saved_hash == 0 {
+            // a fresh document starts out clean
+            self.saved_hash = self.hash;
+        }
         self.run_shortcuts(&ctx);
         self.handle_close(&ctx);
         self.update_title(&ctx);

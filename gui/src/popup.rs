@@ -29,12 +29,13 @@ pub fn show(
 ) -> bool {
     let gen = ctx.data(|d| d.get_temp::<u32>(key("popup_gen")).unwrap_or(0));
     let pos_key = key(&format!("popup_pos_{id}_{gen}"));
+    // (reading the input inside `data_mut` would deadlock on the context lock)
+    let main = ctx.input(|i| i.viewport().outer_rect);
     let pos = ctx.data_mut(|d| {
         if let Some(p) = d.get_temp::<Pos2>(pos_key) {
             return Some(p);
         }
-        let main = ctx.input(|i| i.viewport().outer_rect)?;
-        let p = main.center() - size / 2.0;
+        let p = main?.center() - size / 2.0;
         d.insert_temp(pos_key, p);
         Some(p)
     });
