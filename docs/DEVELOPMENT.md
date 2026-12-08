@@ -114,6 +114,25 @@ node tools/server_smoke.js /path/to/moebius target/debug/moebius2-server   # ws 
 python3 tools/gen_font_table.py /path/to/moebius   # built-in fonts + name lookup
 ```
 
+## Releasing
+
+1. Set the same version in the root `Cargo.toml` (`[workspace.package]`) and `gui/Cargo.toml`, add a
+   `## <version>` section to `CHANGELOG.md`, commit and push.
+2. Tag it: `git tag v2.0.0-beta.1 && git push origin v2.0.0-beta.1` (`v2.0.0` for a final release).
+   Tags containing a hyphen are pre-releases (the "Beta" update channel); plain tags are releases.
+3. `.github/workflows/release.yml` checks that the tag matches both versions, runs the tests, builds
+   every platform with `packaging/package.sh` and opens a **draft** release with the archives and
+   `SHA256SUMS`. Review the draft and publish it.
+
+| Archive | Contents |
+| --- | --- |
+| `moebius2-<v>-linux-x86_64.tar.gz`, `-linux-aarch64.tar.gz` | `moebius2`, `moebius2-server`, `moebius2-cli`, `.desktop` file, icon, `install.sh` |
+| `moebius2-<v>-windows-x86_64.zip` | the three `.exe` files (the editor has the icon embedded and no console window) |
+| `moebius2-<v>-macos-universal.dmg` | `Moebius2.app` (Apple Silicon + Intel, ad-hoc signed) and the server / CLI in `bin/` |
+
+`packaging/package.sh <platform> <version> [outdir]` runs the same steps locally. Not done yet:
+AppImage / installers, Apple notarisation, Windows code signing, a nightly "dev" channel.
+
 ## Licence
 
 Apache-2.0. See `../LICENSE` and `../NOTICE`.

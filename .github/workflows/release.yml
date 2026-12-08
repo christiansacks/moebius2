@@ -1,0 +1,96 @@
+name: Release
+
+# Push a tag like v2.0.0 (release) or v2.0.0-beta.1 (beta) to build every platform and open a
+# DRAFT release with the archives attached. Review the draft, then publish it. Tags with a
+# hyphen are marked as pre-releases, which is what the "Beta" update channel follows.
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check version and tests
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          ws=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          gui=$(grep -m1 '^version' gui/Cargo.toml | cut -d'"' -f2)
+          echo "tag=$version workspace=$ws gui=$gui"
+          if [ "$version" != "$ws" ] || [ "$version" != "$gui" ]; then
+            echo "::error::the tag ($version) must match the workspace version ($ws) and gui/Cargo.toml ($gui)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT";; *) echo "prerelease=false" >> "$GITHUB_OUTPUT";; esac
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x86_64, os: ubuntu-22.04 }
+          - { platform: linux-aarch64, os: ubuntu-22.04-arm }
+          - { platform: windows-x86_64, os: windows-latest }
+          - { platform: macos-universal, os: macos-14 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            gui
+      - name: Package
+        shell: bash
+        run: packaging/package.sh "${{ matrix.platform }}" "${{ needs.check.outputs.version }}" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          cd dist && sha256sum * > SHA256SUMS && cd ..
+          # release notes: the matching section of CHANGELOG.md, if there is one
+          awk -v v="$VERSION" '
+            /^## / { if (on) exit; on = ($2 == v) ; next }
+            on { print }' CHANGELOG.md > notes.md
+          flags=""
+          [ "$PRERELEASE" = "true" ] && flags="--prerelease"
+          if [ -s notes.md ]; then notes="--notes-file notes.md"; else notes="--generate-notes"; fi
+          gh release create "$GITHUB_REF_NAME" dist/* --draft $flags $notes --title "Moebius² $VERSION"

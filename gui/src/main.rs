@@ -2,6 +2,9 @@
 //! the legacy JavaScript); this file only turns egui input into editor calls and draws the result.
 //! Layout, sizes and colours follow `app/css/document.css` and `global.css`.
 
+// No console window behind the editor on Windows release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod animation;
 mod backup;
 mod chargrid;
@@ -2069,6 +2072,16 @@ fn parse_cli() -> Cli {
     cli
 }
 
+/// The window / taskbar icon.
+fn window_icon() -> egui::IconData {
+    let img = png::decode(include_bytes!("../assets/icon_256.png")).expect("icon");
+    egui::IconData {
+        rgba: img.rgba,
+        width: img.width as u32,
+        height: img.height as u32,
+    }
+}
+
 fn main() -> eframe::Result {
     // without a file argument the window starts as the small fixed-size start screen
     let cli = parse_cli();
@@ -2083,7 +2096,10 @@ fn main() -> eframe::Result {
             .with_maximized(true)
     };
     let options = eframe::NativeOptions {
-        viewport: viewport.with_title("Moebius²"),
+        viewport: viewport
+            .with_title("Moebius²")
+            .with_app_id("moebius2")
+            .with_icon(window_icon()),
         ..Default::default()
     };
     eframe::run_native(

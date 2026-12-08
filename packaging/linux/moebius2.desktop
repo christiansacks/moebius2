@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Moebius²
+GenericName=ANSI and ASCII art editor
+Comment=Draw ANSI, ASCII and text-mode art, alone or together
+Exec=moebius2 %f
+Icon=moebius2
+Terminal=false
+Categories=Graphics;
+MimeType=text/x-ansi;application/x-ansi;
+StartupWMClass=moebius2
