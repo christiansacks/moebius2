@@ -1262,6 +1262,25 @@ impl App {
                 y += n / 2;
             }
         }
+        if self.ed.tool == Some(Tool::Font) && self.ed.font_tool.font.is_some() {
+            // where the next TDF character will be stamped (the legacy flashing cursor)
+            let ft = &self.ed.font_tool;
+            if ft.x >= 0 && ft.y >= 0 {
+                let r = self.cell_rect(rect.min, ft.x, ft.y, 1, 1);
+                let on = (self.start.elapsed().as_millis() / 400).is_multiple_of(2);
+                if on {
+                    painter.rect_filled(r, 0.0, Color32::from_white_alpha(150));
+                }
+                painter.rect_stroke(
+                    r,
+                    0.0,
+                    Stroke::new(2.0, Color32::WHITE),
+                    egui::StrokeKind::Inside,
+                );
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(200));
+            }
+        }
         let cur = &self.ed.cursor;
         if !cur.hidden {
             match cur.mode {
