@@ -4,18 +4,18 @@ version = 4
 
 [[package]]
 name = "libtextmode"
-version = "0.3.0-beta.0"
+version = "2.0.0-beta.1"
 
 [[package]]
 name = "moebius2-cli"
-version = "0.3.0-beta.0"
+version = "2.0.0-beta.1"
 dependencies = [
  "libtextmode",
 ]
 
 [[package]]
 name = "moebius2-editor"
-version = "0.3.0-beta.0"
+version = "2.0.0-beta.1"
 dependencies = [
  "libtextmode",
  "moebius2-server",
@@ -23,14 +23,14 @@ dependencies = [
 
 [[package]]
 name = "moebius2-server"
-version = "0.3.0-beta.0"
+version = "2.0.0-beta.1"
 dependencies = [
  "libtextmode",
 ]
 
 [[package]]
 name = "moebius2-wasm"
-version = "0.3.0-beta.0"
+version = "2.0.0-beta.1"
 dependencies = [
  "libtextmode",
 ]

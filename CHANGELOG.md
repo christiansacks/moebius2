@@ -2,16 +2,18 @@
 
 Versions are shared by every crate in the workspace.
 
-## 0.3.0-beta.0
+## 2.0.0-beta.1 (2026-12-08)
 
-First packaged build (a dry run of the release workflow): the egui editor, collaboration client and
-server, release packaging. Not for general use.
+First public beta of the native Moebius²: an egui editor, a collaboration client and server, and a
+command-line converter, all written in Rust. Same file formats, tools, key bindings and collaboration
+protocol as the Electron 1.x app.
 
 - **Added:** release packaging: `packaging/package.sh` and a tag-triggered release workflow that
   builds Linux (x86-64, arm64), Windows (64-bit and 32-bit) and macOS (universal) archives and opens a draft release.
   The editor has a window icon, and the Windows build embeds the icon and has no console window.
 - **Changed:** the editor's executable is now `moebius2` (was `moebius2-gui`) and the command-line
   converter is `moebius2-cli` (was `moebius2`).
+- **Added:** 32-bit Windows (`windows-x86`) and Linux arm64 builds.
 - **Fixed:** `moebius2-server` served the joint at `/<file name>` unless `--path` was given, so a
   client connecting to plain `host:port` was refused. The default is now `/`, as in the legacy server.
 

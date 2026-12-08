@@ -1,6 +1,30 @@
 [0m
                  [1mChangelog[0m
 
+       Ver. 2.0.0-beta.1 2026-12-08
+
+ [1mFeature: [0mMoebiusý is now a native
+   application, rewritten from scratch:
+   no bundled browser, and downloads a
+   fraction of the size
+
+ [1mFeature: [0m32-bit Windows is supported
+   again, plus Linux arm64 (Raspberry
+   Pi)
+
+ [1mFeature: [0mSame file formats, tools and
+   key bindings as 1.x, and the same
+   collaboration protocol
+
+ [1mFeature: [0mIncludes the collaboration
+   server (moebius2-server) and a
+   command-line converter (moebius2-cli)
+
+ [1mFeature: [0mMenus taller than the window
+   now scroll
+
+                    	 
+
            Ver. 1.6.1 2026-12-05
 
  [1mFix: [0mCopy and paste works again on
@@ -556,4 +580,4 @@
    keyboard additions
 
 
-SAUCE00Changelog                          MeaTLoTioN          grAvY               202612052  , .     IBM VGA               
+SAUCE00Changelog                          MeaTLoTioN          grAvY               20261208m4  , F     IBM VGA               
