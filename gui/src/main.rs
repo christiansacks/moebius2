@@ -621,7 +621,7 @@ impl App {
         if self.open_in_new {
             self.open_in_new = false;
             let mut cmd = std::process::Command::new(
-                std::env::current_exe().unwrap_or_else(|_| "moebius2-gui".into()),
+                std::env::current_exe().unwrap_or_else(|_| "moebius2".into()),
             );
             if let Some(c) = columns {
                 cmd.arg("--columns").arg(c.to_string());
@@ -1557,7 +1557,7 @@ impl App {
             Some(c) => {
                 // the main window is a new process, so the window manager tiles it like any other
                 let mut cmd = std::process::Command::new(
-                    std::env::current_exe().unwrap_or_else(|_| "moebius2-gui".into()),
+                    std::env::current_exe().unwrap_or_else(|_| "moebius2".into()),
                 );
                 match c {
                     splash::Choice::Connect { server, pass } => {
@@ -2043,7 +2043,7 @@ struct Cli {
     columns: Option<usize>,
 }
 
-/// `moebius2-gui [file]`, or the options the start screen passes to the main window it launches.
+/// `moebius2 [file]`, or the options the start screen passes to the main window it launches.
 fn parse_cli() -> Cli {
     let mut cli = Cli {
         path: None,

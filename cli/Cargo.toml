@@ -10,7 +10,7 @@ name = "moebius2_cli"
 path = "src/lib.rs"
 
 [[bin]]
-name = "moebius2"
+name = "moebius2-cli"
 path = "src/main.rs"
 
 [dependencies]

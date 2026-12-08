@@ -11,13 +11,18 @@ Packaged binaries are available through GitHub [Releases](https://github.com/chr
 ## Building
 ```
 git clone git@github.com:christiansacks/moebius2.git
-cd moebius2/gui
-cargo build --release
+cd moebius2
+
+# the editor (a separate workspace)
+(cd gui && cargo build --release)      # -> gui/target/release/moebius2
+
+# the collaboration server and the command-line tool
+cargo build --release                  # -> target/release/moebius2-server, target/release/moebius2-cli
 ```
 
-The editor ends up in `gui/target/release/`. Linux needs the usual windowing libraries (X11 or Wayland, and a Vulkan or OpenGL driver).
+Linux needs the usual windowing libraries (X11 or Wayland, and a Vulkan or OpenGL driver).
 
-Command line options for the editor:
+Command line options for the editor (`moebius2`):
 
 * `<file>` open a file
 * `--start-new` / `--start-open` skip the splash screen
@@ -29,7 +34,7 @@ Moebius² features collaboration by multiple users on the same canvas through a 
 
 To start a server:
 ```
-cargo run --release -p moebius2-server
+./moebius2-server
 ```
 
 This will start a server with default settings. In this case a password will not be set and any value entered in the Moebius² client will be accepted by the server. The server runs by default on port 8000, Moebius² clients can modify the port by entering the server as hostname:port
@@ -48,10 +53,10 @@ The following parameters can be set:
 Run `moebius2-server --help` for the full list. The Discord webhook mirror and built-in TLS from the 1.x server are not supported; use a reverse proxy for TLS.
 
 ## Command-line tool
-`moebius2` converts between ANSI, BIN, XBin, Ctrl-A, `.mob` and PNG / APNG, and prints file information:
+`moebius2-cli` converts between ANSI, BIN, XBin, Ctrl-A, `.mob` and PNG / APNG, and prints file information:
 ```
-moebius2 convert art.ans art.png
-moebius2 info art.ans
+moebius2-cli convert art.ans art.png
+moebius2-cli info art.ans
 ```
 
 ## Development

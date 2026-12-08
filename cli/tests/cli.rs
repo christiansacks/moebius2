@@ -93,7 +93,7 @@ fn errors_are_reported() {
 fn help_and_version() {
     assert!(run(&["--help"]).unwrap().contains("USAGE"));
     assert!(run(&[]).unwrap().contains("convert"));
-    assert!(run(&["--version"]).unwrap().starts_with("moebius2 "));
+    assert!(run(&["--version"]).unwrap().starts_with("moebius2-cli "));
 }
 
 #[test]

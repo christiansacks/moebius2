@@ -6,12 +6,12 @@ use std::io::Write;
 use std::path::Path;
 
 pub const USAGE: &str = "\
-moebius2 - convert, render and inspect text-mode art files
+moebius2-cli - convert, render and inspect text-mode art files
 
 USAGE
-  moebius2 convert [options] <input> <output>
-  moebius2 info <input>
-  moebius2 --help | --version
+  moebius2-cli convert [options] <input> <output>
+  moebius2-cli info <input>
+  moebius2-cli --help | --version
 
 The format of each file comes from its extension:
   .ans (default)  ANSI           .bin  Binary Text       .xb   XBin
@@ -129,7 +129,7 @@ pub fn run(args: &[String], out: &mut impl Write) -> Result<(), String> {
         Some("convert") => convert(&args[1..]),
         Some("info") => info(&args[1..], out),
         Some("--version" | "-V") => {
-            writeln!(out, "moebius2 {}", env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())
+            writeln!(out, "moebius2-cli {}", env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())
         }
         Some("--help" | "-h") | None => write!(out, "{USAGE}").map_err(|e| e.to_string()),
         Some(other) => Err(format!("unknown command {other}; try --help")),

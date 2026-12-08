@@ -2,6 +2,11 @@
 
 Versions are shared by every crate in the workspace.
 
+## Unreleased
+
+- **Changed:** the editor's executable is now `moebius2` (was `moebius2-gui`) and the command-line
+  converter is `moebius2-cli` (was `moebius2`).
+
 ## 0.2.0
 
 Feature parity with the legacy JavaScript `libtextmode`, plus new front ends.

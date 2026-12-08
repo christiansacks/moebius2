@@ -9,6 +9,11 @@ license = "Apache-2.0"
 # workspace (libtextmode, cli, wasm, server) stays dependency-free.
 [workspace]
 
+# The editor is the program people run, so it gets the plain name.
+[[bin]]
+name = "moebius2"
+path = "src/main.rs"
+
 [dependencies]
 eframe = "0.38"
 libtextmode = { path = "../libtextmode" }

@@ -1,4 +1,4 @@
-//! `moebius2`: convert, render and inspect text-mode art files.
+//! `moebius2-cli`: convert, render and inspect text-mode art files.
 
 use std::process::ExitCode;
 
@@ -7,7 +7,7 @@ fn main() -> ExitCode {
     match moebius2_cli::run(&args, &mut std::io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("moebius2: {e}");
+            eprintln!("moebius2-cli: {e}");
             ExitCode::from(1)
         }
     }

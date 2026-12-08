@@ -10,7 +10,7 @@ SAUCE, colour handling, layers, fonts, rendering, zlib and zstd). Around it:
 | Crate | What it is |
 | --- | --- |
 | `libtextmode` | The library: read and write ANSI, BIN, XBin, Ctrl-A and `.mob`; read `.icy` and TheDraw fonts; layers, editing, rendering to PNG / APNG, ANSI animation |
-| `moebius2-cli` | `moebius2 convert` and `moebius2 info` |
+| `moebius2-cli` | `moebius2-cli convert` and `moebius2-cli info` |
 | `moebius2-wasm` | The library as a WebAssembly module with a plain C ABI (no wasm-bindgen), plus a browser demo in `web/` |
 | `moebius2-server` | A collaboration server speaking the same protocol as the Node server in the app, so the existing clients work with it |
 
