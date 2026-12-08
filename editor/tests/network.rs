@@ -11,7 +11,7 @@ fn pump_until(
     start: Instant,
     mut done: impl FnMut(&mut Editor, &mut Editor) -> bool,
 ) {
-    for _ in 0..400 {
+    for _ in 0..1500 {
         let now = start.elapsed().as_millis() as u64;
         a.1.pump(&mut a.0, now);
         b.1.pump(&mut b.0, now);
@@ -52,7 +52,10 @@ fn two_editors_share_a_drawing_through_the_server() {
     let (mut a, mut b) = ((ea, sa), (eb, sb));
 
     pump_until(&mut a, &mut b, start, |x, y| {
-        x.doc.columns == 10 && y.doc.columns == 10 && x.collab.as_ref().unwrap().users.len() == 1
+        x.doc.columns == 10
+            && y.doc.columns == 10
+            && x.collab.as_ref().unwrap().users.len() == 2
+            && y.collab.as_ref().unwrap().users.len() == 2
     });
     assert_eq!((a.0.doc.columns, a.0.doc.rows), (10, 4));
 
