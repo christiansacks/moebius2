@@ -1508,22 +1508,38 @@ impl App {
                     ctx,
                     "sauce",
                     "Edit SAUCE Info",
-                    Vec2::new(440.0, 290.0),
+                    Vec2::new(430.0, 235.0),
                     false,
                     true,
                     |ui| {
                         egui::Grid::new("sauce").num_columns(2).show(ui, |ui| {
                             ui.label("Title");
-                            ui.add(egui::TextEdit::singleline(title).char_limit(35));
+                            ui.add(
+                                egui::TextEdit::singleline(title)
+                                    .char_limit(35)
+                                    .desired_width(320.0),
+                            );
                             ui.end_row();
                             ui.label("Author");
-                            ui.add(egui::TextEdit::singleline(author).char_limit(20));
+                            ui.add(
+                                egui::TextEdit::singleline(author)
+                                    .char_limit(20)
+                                    .desired_width(320.0),
+                            );
                             ui.end_row();
                             ui.label("Group");
-                            ui.add(egui::TextEdit::singleline(group).char_limit(20));
+                            ui.add(
+                                egui::TextEdit::singleline(group)
+                                    .char_limit(20)
+                                    .desired_width(320.0),
+                            );
                             ui.end_row();
                             ui.label("Comments");
-                            ui.add(egui::TextEdit::multiline(comments).desired_rows(5));
+                            ui.add(
+                                egui::TextEdit::multiline(comments)
+                                    .desired_rows(4)
+                                    .desired_width(320.0),
+                            );
                             ui.end_row();
                         });
                         ui.horizontal(|ui| {
@@ -1609,14 +1625,17 @@ impl App {
                     ctx,
                     "art",
                     title.as_str(),
-                    Vec2::new(820.0, 560.0),
+                    Vec2::new(art.size().x + 32.0, (art.size().y + 60.0).min(900.0)),
                     false,
                     true,
                     |ui| {
-                        egui::ScrollArea::both().max_height(460.0).show(ui, |ui| {
-                            let (r, _) = ui.allocate_exact_size(art.size(), egui::Sense::hover());
-                            art.paint(ui.painter(), r);
-                        });
+                        egui::ScrollArea::vertical()
+                            .max_height(ui.available_height() - 36.0)
+                            .show(ui, |ui| {
+                                let (r, _) =
+                                    ui.allocate_exact_size(art.size(), egui::Sense::hover());
+                                art.paint(ui.painter(), r);
+                            });
                         if ui.button("OK").clicked() {
                             close = true;
                         }
