@@ -93,6 +93,8 @@ pub struct Editor {
     pub fkey_index: usize,
     pub use_numpad: bool,
     pub use_shift: bool,
+    /// A freehand brush stroke is one undo step (legacy `chunked_undo`).
+    pub chunked_undo: bool,
     /// The last block copied or cut (what the system clipboard holds).
     pub clipboard: Option<Clip>,
     pub mouse: Mouse,
@@ -141,6 +143,7 @@ impl Editor {
             fkey_index: 0,
             use_numpad: false,
             use_shift: true,
+            chunked_undo: true,
             clipboard: None,
             mouse: Mouse::default(),
             font_tool: FontTool::default(),

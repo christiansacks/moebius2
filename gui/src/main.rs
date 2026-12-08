@@ -3,8 +3,10 @@
 //! Layout, sizes and colours follow `app/css/document.css` and `global.css`.
 
 mod animation;
+mod backup;
 mod chargrid;
 mod colordialogs;
+mod discord;
 mod filebrowser;
 mod filepicker;
 mod font_menu;
@@ -12,6 +14,7 @@ mod fontpicker;
 mod input;
 mod layers;
 mod menus;
+mod online;
 mod popup;
 mod prefs;
 mod prefsdialog;
@@ -176,6 +179,7 @@ struct App {
     saved_hash: u64,
     title: String,
     ref_tex: Option<TextureHandle>,
+    ref_scale: f32,
     ref_pos: Vec2,
     ref_visible: bool,
     move_ref: bool,
@@ -200,6 +204,12 @@ struct App {
     last_minimap_scroll: Vec2,
     font_panel_h: f32,
     layers_panel_h: f32,
+    last_cursor: (i64, i64),
+    share_rx: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
+    presence: Option<discord::Presence>,
+    next_backup: Instant,
+    last_backup: Option<Vec<u8>>,
+    scroll_with_cursor: bool,
     splash: Option<Box<splash::Splash>>,
     launch: Option<Start>,
     /// The next file chosen in the Open dialog goes to a new window.
@@ -295,6 +305,7 @@ fn make_editor(doc: Document, prefs: &prefs::Prefs, like: Option<&Editor>) -> Ed
         .unwrap_or_else(|| DEFAULT_FKEYS.to_vec());
     ed.use_numpad = prefs.use_numpad;
     ed.use_shift = prefs.use_shift;
+    ed.chunked_undo = prefs.chunked_undo;
     match like {
         Some(old) => {
             ed.change_fkeys(old.fkey_index);
@@ -433,6 +444,7 @@ impl App {
             title: String::new(),
             ref_tex: None,
             ref_pos: Vec2::ZERO,
+            ref_scale: 1.0,
             ref_visible: true,
             move_ref: false,
             allow_close: false,
@@ -503,6 +515,12 @@ impl App {
             last_minimap_scroll: Vec2::ZERO,
             font_panel_h: 80.0,
             layers_panel_h: LAYERS_PANEL,
+            last_cursor: (0, 0),
+            share_rx: None,
+            presence: None,
+            next_backup: Instant::now() + std::time::Duration::from_secs(3600),
+            last_backup: None,
+            scroll_with_cursor: false,
             font_above: false,
         }
     }
@@ -788,13 +806,40 @@ impl App {
             ui.painter()
                 .rect_filled(rect, 0.0, Color32::from_white_alpha(20));
         }
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            "✥",
-            FontId::proportional(20.0),
-            if enabled { TEXT } else { TEXT_DIM },
-        );
+        // the legacy move_reference.svg: four arrows pointing away from the centre
+        let colour = if enabled { Color32::WHITE } else { TEXT_DIM };
+        let k = 26.0 / 24.0;
+        let at = |x: f32, y: f32| rect.center() + Vec2::new(x - 12.0, y - 12.0) * k;
+        let painter = ui.painter();
+        for (head, stem) in [
+            (
+                [(12.0, 3.0), (9.0, 7.0), (15.0, 7.0)],
+                [(11.0, 7.0), (13.0, 11.0)],
+            ),
+            (
+                [(12.0, 21.0), (9.0, 17.0), (15.0, 17.0)],
+                [(11.0, 13.0), (13.0, 17.0)],
+            ),
+            (
+                [(3.0, 12.0), (7.0, 9.0), (7.0, 15.0)],
+                [(7.0, 11.0), (11.0, 13.0)],
+            ),
+            (
+                [(21.0, 12.0), (17.0, 9.0), (17.0, 15.0)],
+                [(13.0, 11.0), (17.0, 13.0)],
+            ),
+        ] {
+            painter.add(egui::Shape::convex_polygon(
+                head.iter().map(|&(x, y)| at(x, y)).collect(),
+                colour,
+                Stroke::NONE,
+            ));
+            painter.rect_filled(
+                Rect::from_two_pos(at(stem[0].0, stem[0].1), at(stem[1].0, stem[1].1)),
+                0.0,
+                colour,
+            );
+        }
         if resp.on_hover_text("Move reference image").clicked() && enabled {
             self.move_ref = !self.move_ref;
         }
@@ -1122,6 +1167,102 @@ impl App {
         }
     }
 
+    /// Share Online results, hourly backups and Discord presence.
+    fn background(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.share_rx {
+            match rx.try_recv() {
+                Ok(Ok(url)) => {
+                    ctx.open_url(egui::OpenUrl::new_tab(url));
+                    self.share_rx = None;
+                }
+                Ok(Err(e)) => {
+                    self.dialog = Dialog::Message(format!("Could not share online: {e}"));
+                    self.share_rx = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(200))
+                }
+                Err(_) => self.share_rx = None,
+            }
+        }
+        if self.prefs.discord != self.presence.is_some() {
+            self.presence = self.prefs.discord.then(discord::start);
+        }
+        if Instant::now() >= self.next_backup {
+            self.next_backup = Instant::now() + std::time::Duration::from_secs(3600);
+            if self.prefs.use_backup && !self.prefs.backup_folder.is_empty() {
+                self.hourly_backup();
+            }
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs(30));
+    }
+
+    /// Write a timestamped copy of the document; identical copies are not kept.
+    fn hourly_backup(&mut self) {
+        let file = match (&self.session, &self.path) {
+            (Some(_), _) => format!("{}.ans", self.prefs.server),
+            (None, Some(p)) => p.clone(),
+            (None, None) => "Untitled.ans".to_string(),
+        };
+        let format = Format::from_path(Path::new(&file));
+        let options = libtextmode::document::EncodeOptions {
+            date: formats::today(),
+            ..Default::default()
+        };
+        let Ok(bytes) = formats::write(&self.ed.doc, format, &options) else {
+            return;
+        };
+        if self.last_backup.as_deref() == Some(bytes.as_slice()) {
+            return;
+        }
+        let target = backup::filename(&self.prefs.backup_folder, &file);
+        if std::fs::write(target, &bytes).is_ok() {
+            self.last_backup = Some(bytes);
+        }
+    }
+
+    /// Keep the text cursor in view after it moves (legacy `scroll_to_cursor`), or, with Scroll
+    /// Document With Cursor on, move the view by as much as the cursor moved.
+    fn follow_cursor(&mut self, cell: (f32, f32)) {
+        let cur = (self.ed.cursor.x, self.ed.cursor.y);
+        let moved = (cur.0 - self.last_cursor.0, cur.1 - self.last_cursor.1);
+        let previous = std::mem::replace(&mut self.last_cursor, cur);
+        let typing = self.ed.tool == Some(Tool::Select)
+            && self.ed.cursor.mode == CursorMode::Editing
+            && !self.ctx.input(|i| i.pointer.any_down());
+        if previous == cur || !typing || self.view_size == Vec2::ZERO {
+            return;
+        }
+        let (cw, ch) = cell;
+        let margin = self.prefs.scroll_margin as f32;
+        let mut offset = self.scroll;
+        if self.scroll_with_cursor {
+            offset += Vec2::new(moved.0 as f32 * cw, moved.1 as f32 * ch);
+        } else {
+            let (left, top) = (cur.0 as f32 * cw, cur.1 as f32 * ch);
+            if offset.y + ch * margin > top {
+                offset.y = top - ch * margin;
+            } else {
+                let bottom = ch * (cur.1 as f32 + margin + 1.0) + 1.0;
+                if offset.y + self.view_size.y < bottom {
+                    offset.y = bottom - self.view_size.y;
+                }
+            }
+            if offset.x + cw * margin > left {
+                offset.x = left - cw * margin;
+            } else {
+                let right = cw * (cur.0 as f32 + margin + 1.0) + 1.0;
+                if offset.x + self.view_size.x - 2.0 < right {
+                    offset.x = right - self.view_size.x + 2.0;
+                }
+            }
+        }
+        offset = offset.max(Vec2::ZERO);
+        if offset != self.scroll {
+            self.pending_scroll = Some(offset);
+        }
+    }
+
     /// The canvas: draw the texture, feed pointer input to the editor, draw cursor and previews.
     fn canvas_area(&mut self, ui: &mut egui::Ui) -> Rect {
         let (cw, ch) = (self.font.width as f32, self.font.height as f32);
@@ -1139,6 +1280,7 @@ impl App {
         } else {
             14.0
         };
+        self.follow_cursor((cw * z, ch * z));
         if let Some(offset) = self.pending_scroll.take() {
             area = area.scroll_offset(offset);
         }
@@ -1158,8 +1300,10 @@ impl App {
                 egui::StrokeKind::Outside,
             );
             if let (Some(tex), true) = (&self.ref_tex, self.ref_visible) {
-                let r =
-                    Rect::from_min_size(rect.min + self.ref_pos, tex.resolution_vec2() * self.zoom);
+                let r = Rect::from_min_size(
+                    rect.min + self.ref_pos,
+                    tex.resolution_vec2() * self.zoom * self.ref_scale,
+                );
                 ui.painter().with_clip_rect(rect).image(
                     tex.id(),
                     r,
@@ -1223,7 +1367,14 @@ impl App {
             if pointer_in_view && !under_window {
                 let scroll = ui.input(|i| i.zoom_delta());
                 if scroll != 1.0 {
+                    let old = self.zoom;
                     self.zoom = (self.zoom * scroll).clamp(0.25, 8.0);
+                    // keep the point under the pointer where it is
+                    if let Some(p) = ui.input(|i| i.pointer.latest_pos()) {
+                        let doc_point = (p - rect.min) / old;
+                        self.pending_scroll =
+                            Some((self.scroll + doc_point * (self.zoom - old)).max(Vec2::ZERO));
+                    }
                 }
             }
         });
@@ -1624,12 +1775,17 @@ impl App {
                     ctx,
                     "about",
                     "About Moebius²",
-                    Vec2::new(340.0, 110.0),
+                    Vec2::new(340.0, 150.0),
                     false,
                     true,
                     |ui| {
-                        ui.label("Moebius² — ANSI and ASCII art editor");
-                        ui.label(RichText::new("Rust edition (work in progress)").color(TEXT_DIM));
+                        ui.label(RichText::new("Moebius²").size(18.0));
+                        ui.label("ANSI and ASCII art editor");
+                        ui.label(
+                            RichText::new(format!("Rust edition {}", env!("CARGO_PKG_VERSION")))
+                                .color(TEXT_DIM),
+                        );
+                        ui.label(RichText::new("Apache-2.0 licensed").color(TEXT_DIM));
                         if ui.button("OK").clicked() {
                             close = true;
                         }
@@ -1779,6 +1935,7 @@ impl eframe::App for App {
             }
         }
         self.pump_network();
+        self.background(&ctx);
         if let Some(wait) = self.anim.tick(&mut self.ed) {
             ctx.request_repaint_after(wait);
         }

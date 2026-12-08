@@ -1,9 +1,27 @@
 //! The Preferences dialog, including the function-key character set editor.
 
 use crate::chargrid::CharGrid;
+use crate::filebrowser::{FileBrowser, Outcome};
 use crate::popup;
 use crate::prefs::Prefs;
 use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
+
+/// Seconds a file pasted online is kept, as offered by the 16colo.rs paste service.
+const RETENTION: &[(&str, &str)] = &[
+    ("300", "5 Minutes"),
+    ("900", "15 Minutes"),
+    ("3600", "1 Hour"),
+    ("7200", "2 Hours"),
+    ("43200", "12 Hours"),
+    ("86400", "1 Day"),
+    ("172800", "2 Days"),
+    ("604800", "1 Week"),
+    ("1209600", "2 Weeks"),
+    ("2678400", "1 Month"),
+    ("8035200", "3 Months"),
+    ("31536000", "1 Year"),
+    ("0", "Forever"),
+];
 
 pub enum Result {
     Save(Box<Prefs>),
@@ -16,6 +34,7 @@ pub struct PrefsDialog {
     slot: usize,
     grid: CharGrid,
     defaults: Vec<[u8; 12]>,
+    browse: Option<Box<FileBrowser>>,
 }
 
 impl PrefsDialog {
@@ -39,6 +58,7 @@ impl PrefsDialog {
             slot: 0,
             grid,
             defaults: defaults.to_vec(),
+            browse: None,
         }
     }
 
@@ -68,14 +88,49 @@ impl PrefsDialog {
                                 egui::DragValue::new(&mut d.new_document_rows).range(1..=100_000),
                             );
                             ui.end_row();
+                            ui.label("Scroll Margin");
+                            ui.add(egui::DragValue::new(&mut d.scroll_margin).range(0..=16));
+                            ui.end_row();
+                            ui.label("Keep Shared Files");
+                            let current = RETENTION
+                                .iter()
+                                .find(|(v, _)| *v == d.retention)
+                                .map_or("3 Months", |(_, l)| l);
+                            egui::ComboBox::from_id_salt("retention")
+                                .selected_text(current)
+                                .show_ui(ui, |ui| {
+                                    for (v, l) in RETENTION {
+                                        ui.selectable_value(&mut d.retention, v.to_string(), *l);
+                                    }
+                                });
+                            ui.end_row();
                         });
                         ui.checkbox(&mut d.use_numpad, "Use Numpad Keys as Function Keys");
                         ui.checkbox(&mut d.use_shift, "Use Shift and Movement to Select");
+                        ui.checkbox(&mut d.chunked_undo, "Chunked Undo for Freehand Tools");
                         ui.checkbox(&mut d.use_flashing_cursor, "Use Flashing Box-type Cursor");
                         ui.checkbox(&mut d.hide_scrollbars, "Hide Scrollbars");
                         ui.checkbox(&mut d.unsaved_changes, "Reminders for Unsaved Changes");
                         ui.checkbox(&mut d.use_pixel_aliasing, "Smooth Blocks When Zooming");
                         ui.checkbox(&mut d.smallscale_guide, "80×25 Guide Turned on by Default");
+                        ui.checkbox(&mut d.discord, "Use Discord Rich Presence");
+                        ui.checkbox(&mut d.use_backup, "Save Hourly Timestamped Backups");
+                        if ui.button("Choose Backup Folder…").clicked() {
+                            let start = if d.backup_folder.is_empty() {
+                                std::env::var("HOME").unwrap_or_default()
+                            } else {
+                                d.backup_folder.clone()
+                            };
+                            self.browse = Some(Box::new(FileBrowser::new_dir(
+                                "Select Backup Folder",
+                                &start,
+                            )));
+                        }
+                        ui.label(if d.backup_folder.is_empty() {
+                            "No Backup Folder Set"
+                        } else {
+                            d.backup_folder.as_str()
+                        });
                     });
                     ui.add_space(8.0);
                     ui.vertical(|ui| {
@@ -150,6 +205,16 @@ impl PrefsDialog {
             },
         ) {
             result = Some(Result::Cancel);
+        }
+        if let Some(b) = self.browse.as_mut() {
+            match b.show(ctx) {
+                Some(Outcome::Chosen(p)) => {
+                    self.draft.backup_folder = p.display().to_string();
+                    self.browse = None;
+                }
+                Some(Outcome::Cancelled) => self.browse = None,
+                None => {}
+            }
         }
         result
     }

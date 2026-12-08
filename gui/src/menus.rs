@@ -25,6 +25,7 @@ pub enum Cmd {
     Save,
     SaveAs,
     SaveWithoutSauce,
+    ShareOnline,
     Duplicate,
     Revert,
     ShowInFolder,
@@ -95,6 +96,7 @@ pub enum Cmd {
     ToggleLayersPanel,
     ToggleAnimation,
     ToggleChat,
+    ScrollWithCursor,
     Fullscreen,
     LayerAdd,
     LayerDuplicate,
@@ -234,6 +236,7 @@ fn shortcuts() -> Vec<(KeyboardShortcut, Cmd)> {
         (sc(CTRL, Key::PageUp), LayerUp),
         (sc(CTRL, Key::PageDown), LayerDown),
         (sc(CTRL, Key::OpenBracket), ToggleChat),
+        (sc(CTRL, Key::R), ScrollWithCursor),
         (sc(CTRL, Key::T), ToggleToolbar),
         (sc(CTRL, Key::Tab), ToggleReference),
         (sc(CTRL, Key::Comma), PrevCharSet),
@@ -499,6 +502,7 @@ impl App {
     pub(crate) fn apply_prefs(&mut self, p: Prefs) {
         self.ed.use_numpad = p.use_numpad;
         self.ed.use_shift = p.use_shift;
+        self.ed.chunked_undo = p.chunked_undo;
         if let Some(sets) = &p.fkeys {
             let index = self.ed.fkey_index;
             self.ed.fkey_sets = sets.clone();
@@ -555,6 +559,22 @@ impl App {
             .and_then(|b| image::load_from_memory(&b).map_err(|e| e.to_string()));
         match loaded {
             Ok(img) => {
+                // GPUs cap texture sizes; shrink huge images and remember the factor
+                let longest = img.width().max(img.height());
+                let (img, scale) = if longest > 8000 {
+                    let f = 8000.0 / longest as f32;
+                    let (w, h) = (
+                        ((img.width() as f32 * f).round() as u32).max(1),
+                        ((img.height() as f32 * f).round() as u32).max(1),
+                    );
+                    (
+                        img.resize_exact(w, h, image::imageops::FilterType::Triangle),
+                        1.0 / f,
+                    )
+                } else {
+                    (img, 1.0)
+                };
+                self.ref_scale = scale;
                 let rgba = img.to_rgba8();
                 let size = [rgba.width() as usize, rgba.height() as usize];
                 let ci = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
@@ -610,6 +630,40 @@ impl App {
             }
             SaveAs => self.save_dialog(PathKind::SaveAs, "ans"),
             SaveWithoutSauce => self.save_dialog(PathKind::SaveWithoutSauce, "ans"),
+            ShareOnline => {
+                // classic ANSI when the palette is the standard one, XBin otherwise
+                let plain = libtextmode::palette::has_ansi_palette(
+                    &libtextmode::render::display_palette(&self.ed.doc),
+                );
+                let (format, ext) = if plain {
+                    (Format::Ansi, "ans")
+                } else {
+                    (Format::XBin, "xb")
+                };
+                let options = EncodeOptions {
+                    date: formats::today(),
+                    ..Default::default()
+                };
+                match formats::write(&self.ed.doc, format, &options) {
+                    Ok(bytes) => {
+                        let name = self
+                            .path
+                            .as_deref()
+                            .and_then(|p| Path::new(p).file_name())
+                            .map_or_else(
+                                || format!("unknown.{ext}"),
+                                |n| n.to_string_lossy().to_string(),
+                            );
+                        self.share_rx = Some(crate::online::share(
+                            bytes,
+                            ext,
+                            name,
+                            self.prefs.retention.clone(),
+                        ));
+                    }
+                    Err(e) => self.dialog = Dialog::Message(format!("Could not share online: {e}")),
+                }
+            }
             ExportPng => self.save_dialog(PathKind::ExportPng, "png"),
             ExportApng => self.save_dialog(PathKind::ExportApng, "png"),
             ExportUtf8 => self.save_dialog(PathKind::ExportUtf8, "txt"),
@@ -801,6 +855,7 @@ impl App {
             TogglePreview => self.show_preview = !self.show_preview,
             ToggleLayersPanel => self.show_layers = !self.show_layers,
             ToggleChat => self.show_chat = !self.show_chat,
+            ScrollWithCursor => self.scroll_with_cursor = !self.scroll_with_cursor,
             ToggleAnimation => {
                 if self.ed.doc.animation.is_none() {
                     self.ed.enable_animation_mode();
@@ -960,6 +1015,9 @@ impl App {
                 self.item(ui, "Save", Save);
                 self.item(ui, "Save As…", SaveAs);
                 self.item(ui, "Save Without SAUCE Info…", SaveWithoutSauce);
+                ui.separator();
+                let plain = !self.ed.doc.has_extended_colors();
+                self.item_if(ui, plain && self.share_rx.is_none(), "Share Online", ShareOnline);
                 ui.separator();
                 self.item(ui, "Export As PNG…", ExportPng);
                 self.item(ui, "Export As Animated PNG…", ExportApng);
@@ -1134,6 +1192,12 @@ impl App {
                 self.check(ui, "Show Status Bar", self.show_status, ToggleStatus);
                 self.check(ui, "Show Tool Bar", self.show_toolbar, ToggleToolbar);
                 self.check(ui, "Show Preview", self.show_preview, TogglePreview);
+                self.check(
+                    ui,
+                    "Scroll Document With Cursor",
+                    self.scroll_with_cursor,
+                    ScrollWithCursor,
+                );
                 self.check(ui, "Show Layers Panel", self.show_layers, ToggleLayersPanel);
                 self.check(
                     ui,

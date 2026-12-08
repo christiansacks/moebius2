@@ -17,6 +17,14 @@ pub struct Prefs {
     pub use_pixel_aliasing: bool,
     pub new_document_rows: usize,
     pub smallscale_guide: bool,
+    pub chunked_undo: bool,
+    /// Rows of margin kept around the cursor when the view follows it (0..=16).
+    pub scroll_margin: usize,
+    /// Seconds a file shared online is kept (legacy `retention`).
+    pub retention: String,
+    pub use_backup: bool,
+    pub backup_folder: String,
+    pub discord: bool,
     /// `None` means the built-in defaults.
     pub fkeys: Option<Vec<[u8; 12]>>,
     pub default_fkeys: usize,
@@ -39,6 +47,12 @@ impl Default for Prefs {
             use_pixel_aliasing: false,
             new_document_rows: 25,
             smallscale_guide: false,
+            chunked_undo: true,
+            scroll_margin: 0,
+            retention: "8035200".into(),
+            use_backup: false,
+            backup_folder: String::new(),
+            discord: false,
             fkeys: None,
             default_fkeys: 5,
             server: "localhost".into(),
@@ -80,6 +94,11 @@ impl Prefs {
         s("group", &mut p.group);
         s("server", &mut p.server);
         s("last_dir", &mut p.last_dir);
+        s("retention", &mut p.retention);
+        s("backup_folder", &mut p.backup_folder);
+        b("chunked_undo", &mut p.chunked_undo);
+        b("use_backup", &mut p.use_backup);
+        b("discord", &mut p.discord);
         b("use_numpad", &mut p.use_numpad);
         b("use_shift", &mut p.use_shift);
         b("use_flashing_cursor", &mut p.use_flashing_cursor);
@@ -95,6 +114,9 @@ impl Prefs {
         }
         if let Some(n) = v.get("new_document_rows").and_then(Value::as_f64) {
             p.new_document_rows = (n as usize).clamp(1, 100_000);
+        }
+        if let Some(n) = v.get("scroll_margin").and_then(Value::as_f64) {
+            p.scroll_margin = (n as usize).min(16);
         }
         if let Some(n) = v.get("default_fkeys").and_then(Value::as_f64) {
             p.default_fkeys = n as usize;
@@ -127,6 +149,15 @@ impl Prefs {
             ("group".into(), s(&self.group)),
             ("server".into(), s(&self.server)),
             ("last_dir".into(), s(&self.last_dir)),
+            ("retention".into(), s(&self.retention)),
+            ("backup_folder".into(), s(&self.backup_folder)),
+            ("chunked_undo".into(), Value::Bool(self.chunked_undo)),
+            ("use_backup".into(), Value::Bool(self.use_backup)),
+            ("discord".into(), Value::Bool(self.discord)),
+            (
+                "scroll_margin".into(),
+                Value::Num(self.scroll_margin as f64),
+            ),
             ("use_numpad".into(), Value::Bool(self.use_numpad)),
             ("use_shift".into(), Value::Bool(self.use_shift)),
             (

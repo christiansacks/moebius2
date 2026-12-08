@@ -344,7 +344,7 @@ impl Editor {
     // ---- Brush ----
 
     fn brush_stroke(&mut self, p: Pt, left: bool, shift: bool, skip_first: bool) {
-        if !skip_first {
+        if !self.chunked_undo || !skip_first {
             self.start_undo();
         }
         self.mouse.drawing = true;
