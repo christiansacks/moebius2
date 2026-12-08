@@ -584,7 +584,6 @@ impl App {
                     bg_rgb: self.ed.colors.bg_rgb,
                     fg_idx: self.ed.colors.fg_idx,
                     bg_idx: self.ed.colors.bg_idx,
-                    ..BLANK
                 };
             }
             let img = render::render(&d, &self.font, render::Mode::Ice);
