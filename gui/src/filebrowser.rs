@@ -137,7 +137,7 @@ impl FileBrowser {
             &format!("fb_{}", self.title),
             &self.title.clone(),
             Vec2::new(580.0, 470.0),
-            true,
+            false,
             true,
             |ui| {
                 ui.horizontal(|ui| {

@@ -1610,7 +1610,7 @@ impl App {
                     "art",
                     title.as_str(),
                     Vec2::new(820.0, 560.0),
-                    true,
+                    false,
                     true,
                     |ui| {
                         egui::ScrollArea::both().max_height(460.0).show(ui, |ui| {
