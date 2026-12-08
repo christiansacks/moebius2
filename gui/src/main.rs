@@ -1625,7 +1625,7 @@ impl App {
                     ctx,
                     "art",
                     title.as_str(),
-                    Vec2::new(art.size().x + 20.0, (art.size().y + 60.0).min(460.0)),
+                    Vec2::new(art.size().x + 16.0, (art.size().y + 60.0).min(460.0)),
                     false,
                     true,
                     |ui| {
