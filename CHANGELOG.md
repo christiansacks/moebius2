@@ -8,7 +8,7 @@ First packaged build (a dry run of the release workflow): the egui editor, colla
 server, release packaging. Not for general use.
 
 - **Added:** release packaging: `packaging/package.sh` and a tag-triggered release workflow that
-  builds Linux (x86-64, arm64), Windows and macOS (universal) archives and opens a draft release.
+  builds Linux (x86-64, arm64), Windows (64-bit and 32-bit) and macOS (universal) archives and opens a draft release.
   The editor has a window icon, and the Windows build embeds the icon and has no console window.
 - **Changed:** the editor's executable is now `moebius2` (was `moebius2-gui`) and the command-line
   converter is `moebius2-cli` (was `moebius2`).

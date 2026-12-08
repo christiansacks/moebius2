@@ -3,7 +3,7 @@
 #
 #   packaging/package.sh <platform> <version> [outdir]
 #
-# platform: linux-x86_64 | linux-aarch64 | windows-x86_64 | macos-universal
+# platform: linux-x86_64 | linux-aarch64 | windows-x86_64 | windows-x86 | macos-universal
 # The archive lands in outdir (default ./dist) as moebius2-<version>-<platform>.<ext>.
 set -euo pipefail
 
@@ -39,9 +39,22 @@ linux-*)
   echo "$out/$name.tar.gz"
   ;;
 windows-*)
-  build
-  cp gui/target/release/moebius2.exe target/release/moebius2-server.exe target/release/moebius2-cli.exe "$stage/"
+  if [ "$platform" = windows-x86 ]; then
+    # 32-bit Windows; the binaries land in a per-target folder
+    t=i686-pc-windows-msvc
+    rustup target add "$t"
+    build --target "$t"
+    gui_dir=gui/target/$t/release
+    bin_dir=target/$t/release
+  else
+    build
+    gui_dir=gui/target/release
+    bin_dir=target/release
+  fi
+  cp "$gui_dir/moebius2.exe" "$bin_dir/moebius2-server.exe" "$bin_dir/moebius2-cli.exe" "$stage/"
   docs "$stage"
+  # smoke test: the packaged converter has to start (32-bit programs run on 64-bit Windows)
+  "$stage/moebius2-cli.exe" --version
   (cd "$(dirname "$stage")" && 7z a -tzip -mx=9 "$out/$name.zip" "$name" > /dev/null)
   echo "$out/$name.zip"
   ;;

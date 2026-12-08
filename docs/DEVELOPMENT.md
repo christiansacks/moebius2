@@ -127,7 +127,7 @@ python3 tools/gen_font_table.py /path/to/moebius   # built-in fonts + name looku
 | Archive | Contents |
 | --- | --- |
 | `moebius2-<v>-linux-x86_64.tar.gz`, `-linux-aarch64.tar.gz` | `moebius2`, `moebius2-server`, `moebius2-cli`, `.desktop` file, icon, `install.sh` |
-| `moebius2-<v>-windows-x86_64.zip` | the three `.exe` files (the editor has the icon embedded and no console window) |
+| `moebius2-<v>-windows-x86_64.zip`, `-windows-x86.zip` | the three `.exe` files (the editor has the icon embedded and no console window); `x86` is the 32-bit build (`i686-pc-windows-msvc`) |
 | `moebius2-<v>-macos-universal.dmg` | `Moebius2.app` (Apple Silicon + Intel, ad-hoc signed) and the server / CLI in `bin/` |
 
 `packaging/package.sh <platform> <version> [outdir]` runs the same steps locally. Not done yet:
