@@ -734,12 +734,9 @@ impl App {
                             &font,
                             libtextmode::render::Mode::Ice,
                         );
-                        let tex = self.ctx.load_texture(
-                            title,
-                            crate::color_image(&img),
-                            egui::TextureOptions::NEAREST,
-                        );
-                        self.dialog = Dialog::Art(title.to_string(), tex);
+                        let mut art = crate::tiled::Tiled::default();
+                        art.set(&self.ctx, title, &img, egui::TextureOptions::NEAREST);
+                        self.dialog = Dialog::Art(title.to_string(), art);
                     }
                     Err(e) => self.dialog = Dialog::Message(format!("{title}: {e}")),
                 }

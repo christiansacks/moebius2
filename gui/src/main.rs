@@ -16,6 +16,7 @@ mod popup;
 mod prefs;
 mod prefsdialog;
 mod splash;
+mod tiled;
 mod toolbar;
 
 use eframe::egui::{
@@ -135,7 +136,7 @@ pub(crate) enum Dialog {
         rows: usize,
     },
     About,
-    Art(String, TextureHandle),
+    Art(String, tiled::Tiled),
     Connect {
         server: String,
         nick: String,
@@ -149,7 +150,7 @@ pub(crate) enum Dialog {
 struct App {
     ed: Editor,
     font: render::Font,
-    canvas: TextureHandle,
+    canvas: tiled::Tiled,
     clip_tex: TextureHandle,
     fkeys: TextureHandle,
     icons: Vec<(Tool, TextureHandle)>,
@@ -452,7 +453,7 @@ impl App {
             prefs,
             ed,
             font,
-            canvas: tex("canvas"),
+            canvas: tiled::Tiled::default(),
             clip_tex: tex("clip"),
             fkeys: tex("fkeys"),
             icons,
@@ -512,7 +513,8 @@ impl App {
         if self.anim.stream.is_some() || self.anim.stream_dirty {
             if let Some(d) = self.anim.stream_doc(&self.ed) {
                 let img = render::render(&d, &self.font, self.render_mode());
-                self.canvas.set(color_image(&img), TextureOptions::NEAREST);
+                self.canvas
+                    .set(&self.ctx, "canvas", &img, TextureOptions::NEAREST);
             } else {
                 // The stream ended: show the real document again.
                 self.hash = 0;
@@ -533,7 +535,7 @@ impl App {
             } else {
                 TextureOptions::NEAREST
             };
-            self.canvas.set(color_image(&img), filter);
+            self.canvas.set(&self.ctx, "canvas", &img, filter);
             let pal = render::display_palette(&self.ed.doc);
             for (i, c) in pal.iter().enumerate() {
                 self.palette[i] = Color32::from_rgb(c.r, c.g, c.b);
@@ -911,12 +913,7 @@ impl App {
                 let w = ui.available_width();
                 let shown_size = Vec2::new(w, (w * aspect).max(1.0));
                 let (shown, resp) = ui.allocate_exact_size(shown_size, Sense::click_and_drag());
-                ui.painter().image(
-                    self.canvas.id(),
-                    shown,
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    Color32::WHITE,
-                );
+                self.canvas.paint(ui.painter(), shown);
                 let img = Vec2::new(
                     self.ed.doc.columns as f32 * self.font.width as f32 * self.zoom,
                     self.ed.doc.rows as f32 * self.font.height as f32 * self.zoom,
@@ -1130,12 +1127,7 @@ impl App {
             let pad = ((avail - size.x) / 2.0).max(0.0);
             let rect = Rect::from_min_size(outer.min + Vec2::new(pad, 0.0), size);
             self.canvas_rect = rect;
-            ui.painter().image(
-                self.canvas.id(),
-                rect,
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                Color32::WHITE,
-            );
+            self.canvas.paint(ui.painter(), rect);
             ui.painter().rect_stroke(
                 rect,
                 0.0,
@@ -1607,7 +1599,7 @@ impl App {
                     close = true;
                 }
             }
-            Dialog::Art(title, tex) => {
+            Dialog::Art(title, art) => {
                 if popup::show(
                     ctx,
                     "art",
@@ -1617,7 +1609,8 @@ impl App {
                     true,
                     |ui| {
                         egui::ScrollArea::both().max_height(460.0).show(ui, |ui| {
-                            ui.image((tex.id(), tex.resolution_vec2()));
+                            let (r, _) = ui.allocate_exact_size(art.size(), egui::Sense::hover());
+                            art.paint(ui.painter(), r);
                         });
                         if ui.button("OK").clicked() {
                             close = true;
