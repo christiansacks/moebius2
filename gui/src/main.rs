@@ -199,6 +199,7 @@ struct App {
     pending_scroll: Option<Vec2>,
     last_minimap_scroll: Vec2,
     font_panel_h: f32,
+    layers_panel_h: f32,
     splash: Option<Box<splash::Splash>>,
     launch: Option<Start>,
     /// The next file chosen in the Open dialog goes to a new window.
@@ -501,6 +502,7 @@ impl App {
             pending_scroll: None,
             last_minimap_scroll: Vec2::ZERO,
             font_panel_h: 80.0,
+            layers_panel_h: LAYERS_PANEL,
             font_above: false,
         }
     }
@@ -902,7 +904,11 @@ impl App {
         } else {
             0.0
         };
-        let layers_h = if self.show_layers { LAYERS_PANEL } else { 0.0 };
+        let layers_h = if self.show_layers {
+            self.layers_panel_h + 6.0
+        } else {
+            0.0
+        };
         let panel = font_h + layers_h;
         let max_h = (ui.available_height() - panel - 10.0).max(40.0);
         // The image always fills the panel's width; tall documents scroll inside the panel.
@@ -965,7 +971,19 @@ impl App {
                 let (w, h) = (ui.available_width(), font_h);
                 ui.allocate_ui(Vec2::new(w, h), |ui| self.font_panel(ui));
             } else if !font_first && self.show_layers {
-                ui.allocate_ui(Vec2::new(ui.available_width(), LAYERS_PANEL), |ui| {
+                let w = ui.available_width();
+                ui.allocate_ui(Vec2::new(w, self.layers_panel_h + 6.0), |ui| {
+                    // drag the top edge to resize, like the font panel
+                    let (handle, resp) = ui.allocate_exact_size(Vec2::new(w, 6.0), Sense::drag());
+                    if resp.hovered() || resp.dragged() {
+                        ui.painter()
+                            .rect_filled(handle, 0.0, Color32::from_black_alpha(77));
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                    }
+                    if resp.dragged() {
+                        self.layers_panel_h =
+                            (self.layers_panel_h - resp.drag_delta().y).clamp(100.0, 600.0);
+                    }
                     layers::show(ui, &mut self.ed, &mut self.layers);
                 });
             }
