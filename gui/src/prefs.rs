@@ -62,7 +62,7 @@ impl Default for Prefs {
     }
 }
 
-fn file() -> Option<PathBuf> {
+fn file_in(dir: &str) -> Option<PathBuf> {
     let base = if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from)
     } else if cfg!(target_os = "macos") {
@@ -72,7 +72,11 @@ fn file() -> Option<PathBuf> {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
     }?;
-    Some(base.join("moebius2-rs").join("prefs.json"))
+    Some(base.join(dir).join("prefs.json"))
+}
+
+fn file() -> Option<PathBuf> {
+    file_in("moebius2")
 }
 
 impl Prefs {
@@ -203,8 +207,10 @@ impl Prefs {
     }
 
     pub fn load() -> Prefs {
+        // "moebius2-rs" was the folder name before the repository was renamed
         file()
             .and_then(|f| std::fs::read_to_string(f).ok())
+            .or_else(|| file_in("moebius2-rs").and_then(|f| std::fs::read_to_string(f).ok()))
             .map_or_else(Prefs::default, |t| Prefs::parse(&t))
     }
 

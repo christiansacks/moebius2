@@ -1,4 +1,4 @@
-Moebius² Rust core (moebius2-rs)
+Moebius² (moebius2)
 Copyright 2026 Christian Sacks
 
 This project is a Rust port of the libtextmode library from Moebius, an ANSI and ASCII
