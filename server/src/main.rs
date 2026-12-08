@@ -61,7 +61,9 @@ fn main() {
     if let Some(f) = opts.get("file") {
         config.file = PathBuf::from(f);
     }
-    config.path = opts.get("path").cloned().unwrap_or_default();
+    // Like the legacy server, the joint is at "/" unless --path says otherwise, so clients can
+    // connect with just host:port.
+    config.path = opts.get("path").cloned().unwrap_or_else(|| "/".to_string());
     config.pass = opts.get("pass").cloned().unwrap_or_default();
     config.quiet = opts.contains_key("quiet");
     config.columns = num("columns", 80).clamp(1, 65535);

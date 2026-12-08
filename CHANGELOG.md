@@ -6,6 +6,8 @@ Versions are shared by every crate in the workspace.
 
 - **Changed:** the editor's executable is now `moebius2` (was `moebius2-gui`) and the command-line
   converter is `moebius2-cli` (was `moebius2`).
+- **Fixed:** `moebius2-server` served the joint at `/<file name>` unless `--path` was given, so a
+  client connecting to plain `host:port` was refused. The default is now `/`, as in the legacy server.
 
 ## 0.2.0
 
