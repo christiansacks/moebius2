@@ -47,7 +47,7 @@ impl ColorPicker {
             ctx,
             "colors256",
             "256 Colors",
-            Vec2::new(240.0, 330.0),
+            Vec2::new(240.0, 358.0),
             false,
             true,
             |ui| {
@@ -93,8 +93,9 @@ impl ColorPicker {
                 } else {
                     ui.label("\u{a0}");
                 }
+                ui.label("L=fg  R=bg");
                 ui.horizontal(|ui| {
-                    ui.label("L=fg  R=bg  Custom:");
+                    ui.label("Custom:");
                     if ui.color_edit_button_srgb(&mut self.tc_fg).changed() {
                         ed.set_truecolor_fg(self.tc_fg[0], self.tc_fg[1], self.tc_fg[2]);
                     }
