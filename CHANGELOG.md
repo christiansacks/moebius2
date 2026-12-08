@@ -16,7 +16,7 @@ Feature parity with the legacy JavaScript `libtextmode`, plus new front ends.
 - **Added:** `moebius2-server`, a collaboration server compatible with the app's clients. Tested
   against scripted sessions recorded from the Node server, over real sockets, and with the real
   Moebius client (chat, drawing tools, 256 colours, canvas resize, two clients, animation mode).
-- **Fixed (differs from the JS, documented in the README):** `.icy` cells above U+00FF map back to
+- **Fixed (differs from the JS, documented in docs/DEVELOPMENT.md):** `.icy` cells above U+00FF map back to
   CP437; scroll-down stray row; single SAUCE record in XBin; the server ignores bad input instead of
   crashing.
 
