@@ -49,7 +49,28 @@ pub fn show(
     if let Some(p) = pos {
         builder = builder.with_position(p);
     }
+    // Windows and macOS do not stack a new top-level window above its siblings reliably (a dialog
+    // opened while the main window is still being created lands behind it), so ask for focus
+    // during the first few frames of every newly opened dialog.
+    let seen_key = key(&format!("popup_seen_{id}"));
+    let now = ctx.cumulative_frame_nr();
+    let opened = ctx.data_mut(|d| {
+        let (last, count) = d.get_temp::<(u64, u32)>(seen_key).unwrap_or((0, 0));
+        let count = if last + 1 >= now && last != 0 {
+            count + 1
+        } else {
+            0
+        };
+        d.insert_temp(seen_key, (now, count));
+        count
+    });
+    if opened < 10 {
+        ctx.request_repaint();
+    }
     ctx.show_viewport_immediate(ViewportId::from_hash_of(id), builder, |ui, _class| {
+        if opened < 10 {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
         let frame = if margin {
             egui::Frame::central_panel(ui.style())
         } else {

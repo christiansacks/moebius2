@@ -1,6 +1,34 @@
 [0m
                  [1mChangelog[0m
 
+       Ver. 2.0.0-beta.3 2026-12-09
+
+ [1mFeature: [0mEsc opens the Select Attribute
+   colour picker while typing, and with
+   the brush, fill, sample and shifter
+   tools
+
+ [1mFeature: [0mNew About box, in the style of
+   the macOS one; Esc closes it and the
+   Changelog
+
+ [1mFix: [0mDialogs asked to be brought to the
+   front, so they should no longer open
+   behind the main window on Windows and
+   macOS
+
+ [1mFix: [0mMenus and the file dialog were
+   unreadable when Windows was set to
+   Light mode
+
+ [1mFix: [0mmacOS About panel shows the full
+   version, beta number included
+
+ [1mFeature: [0mLinux install.sh now adds the
+   app to the desktop's application menu
+
+                    	 
+
        Ver. 2.0.0-beta.2 2026-12-08
 
  [1mFeature: [0m"New Version Available" button
@@ -592,4 +620,4 @@
    keyboard additions
 
 
-SAUCE00Changelog                          MeaTLoTioN          grAvY               20261208ê5  , R     IBM VGA               
+SAUCE00Changelog                          MeaTLoTioN          grAvY               20261209u8  , n     IBM VGA               

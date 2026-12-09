@@ -2,6 +2,7 @@
 //! legacy `mouse.js` does (down / draw / to / up, the "same as last" filter), and routes each event
 //! to the active tool. Also holds the Brush, Shifter and Sample tools, which are pure pointer tools.
 
+use crate::cursor::CursorMode;
 use crate::tools::{Press, Pt};
 use crate::{Editor, Ext, Mode, Tool};
 
@@ -294,10 +295,18 @@ impl Editor {
 
     // ---- keys that depend on the active tool ----
 
-    /// Escape: the select tool leaves selection mode; shape tools abandon a stroke in progress.
+    /// Escape: the select tool leaves selection mode (or, while typing, asks for the Select
+    /// Attribute picker, as do the brush, fill, sample and shifter tools); shape tools abandon a
+    /// stroke in progress.
     pub fn escape_key(&mut self) {
         match self.tool {
+            Some(Tool::Select) if self.cursor.mode == CursorMode::Editing => {
+                self.want_select_attribute = true
+            }
             Some(Tool::Select) => self.select_escape(),
+            Some(Tool::Brush | Tool::Fill | Tool::Sample | Tool::Shifter) => {
+                self.want_select_attribute = true
+            }
             Some(
                 Tool::Line
                 | Tool::RectangleOutline

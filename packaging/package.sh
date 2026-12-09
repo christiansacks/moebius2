@@ -71,7 +71,8 @@ macos-*)
     lipo -create -output "$stage/bin/$b" \
       "target/aarch64-apple-darwin/release/$b" "target/x86_64-apple-darwin/release/$b"
   done
-  sed "s/@VERSION@/${version%%-*}/" packaging/macos/Info.plist.in > "$app/Info.plist"
+  # the About panel shows "Version <short> (<build>)": full version, then the numeric part
+  sed -e "s/@VERSION@/$version/" -e "s/@BUILD@/${version%%-*}/" packaging/macos/Info.plist.in > "$app/Info.plist"
   cp packaging/icons/icon.icns packaging/icons/document_icon.icns "$app/Resources/"
   # unsigned downloads need at least an ad-hoc signature to start on Apple Silicon
   codesign --force --deep --sign - "$stage/Moebius2.app"

@@ -72,6 +72,9 @@ pub struct Editor {
     pub custom_block_index: u8,
     /// Whether edits are also queued for a collaboration server.
     pub collaborating: bool,
+    /// Set by Escape where the original opens its Select Attribute colour picker; the window
+    /// takes it (and clears it) once per frame.
+    pub want_select_attribute: bool,
     /// The toolbar's drawing mode and the palette's selected colours.
     pub mode: Mode,
     pub colors: Colors,
@@ -128,6 +131,7 @@ impl Editor {
             brush_size: 1,
             custom_block_index: 176,
             collaborating: false,
+            want_select_attribute: false,
             mode: Mode::HalfBlock,
             colors: Colors::default(),
             colorize_fg: true,

@@ -277,6 +277,9 @@ fn install_fonts(ctx: &egui::Context) {
 }
 
 fn install_style(ctx: &egui::Context) {
+    // The look is dark-only; without this a light OS theme selects egui's untouched light style
+    // (dark menu text, white-on-white lists).
+    ctx.set_theme(egui::ThemePreference::Dark);
     let mut v = egui::Visuals::dark();
     v.panel_fill = DARK_MID;
     v.window_fill = Color32::from_rgb(30, 32, 40); // #1e2028 as in the font picker dialog
@@ -1807,24 +1810,43 @@ impl App {
                 }
             }
             Dialog::About => {
+                let icon = about_icon(ctx);
+                // macOS' own About panel reads "Version 2.0.0-beta.2 (2.0.0)"; this one is its twin
+                let build = env!("CARGO_PKG_VERSION")
+                    .split('-')
+                    .next()
+                    .unwrap_or_default();
+                let version = if cfg!(target_os = "macos") {
+                    format!("Version {} ({build})", env!("CARGO_PKG_VERSION"))
+                } else {
+                    format!("Version {}", env!("CARGO_PKG_VERSION"))
+                };
                 if popup::show(
                     ctx,
                     "about",
                     "About Moebius²",
-                    Vec2::new(340.0, 150.0),
+                    Vec2::new(300.0, 250.0),
                     false,
                     true,
                     |ui| {
-                        ui.label(RichText::new("Moebius²").size(18.0));
-                        ui.label("ANSI and ASCII art editor");
-                        ui.label(
-                            RichText::new(format!("Rust edition {}", env!("CARGO_PKG_VERSION")))
-                                .color(TEXT_DIM),
-                        );
-                        ui.label(RichText::new("Apache-2.0 licensed").color(TEXT_DIM));
-                        if ui.button("OK").clicked() {
+                        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                             close = true;
                         }
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(6.0);
+                            ui.image((icon.id(), Vec2::splat(80.0)));
+                            ui.add_space(8.0);
+                            ui.label(RichText::new("Moebius²").size(15.0).strong());
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(version.as_str()).size(11.0));
+                            ui.add_space(8.0);
+                            ui.label(
+                                RichText::new(
+                                    "Copyright 2022 Andy Herbert and 2026 Christian Sacks",
+                                )
+                                .size(11.0),
+                            );
+                        });
                     },
                 ) {
                     close = true;
@@ -1839,6 +1861,9 @@ impl App {
                     false,
                     true,
                     |ui| {
+                        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                            close = true;
+                        }
                         egui::ScrollArea::vertical()
                             .max_height(ui.available_height() - 36.0)
                             .show(ui, |ui| {
@@ -1970,6 +1995,10 @@ impl eframe::App for App {
                 Start::Connect { server, pass } => self.connect(&server, &pass),
             }
         }
+        if std::mem::take(&mut self.ed.want_select_attribute) && matches!(self.dialog, Dialog::None)
+        {
+            self.dialog = Dialog::SelectAttribute;
+        }
         self.pump_network();
         self.background(&ctx);
         if let Some(wait) = self.anim.tick(&mut self.ed) {
@@ -2097,6 +2126,23 @@ fn parse_cli() -> Cli {
 }
 
 /// The window / taskbar icon.
+/// The application icon as a texture, loaded once.
+#[allow(deprecated)]
+fn about_icon(ctx: &egui::Context) -> egui::TextureHandle {
+    let id = egui::Id::new("about_icon");
+    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return t;
+    }
+    let img = png::decode(include_bytes!("../assets/icon_256.png")).expect("icon");
+    let t = ctx.load_texture(
+        "about_icon",
+        egui::ColorImage::from_rgba_unmultiplied([img.width, img.height], &img.rgba),
+        egui::TextureOptions::LINEAR,
+    );
+    ctx.data_mut(|d| d.insert_temp(id, t.clone()));
+    t
+}
+
 fn window_icon() -> egui::IconData {
     let img = png::decode(include_bytes!("../assets/icon_256.png")).expect("icon");
     egui::IconData {

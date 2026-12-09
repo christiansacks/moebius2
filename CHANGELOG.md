@@ -2,6 +2,21 @@
 
 Versions are shared by every crate in the workspace.
 
+## 2.0.0-beta.3 (2026-12-09)
+
+- **Fixed:** dialogs could open behind the main window on Windows and macOS (for instance Open from the
+  start screen); a new dialog now asks for focus as it opens.
+- **Fixed:** menus and the file dialog were nearly unreadable when Windows was set to Light mode;
+  the editor now always uses its dark theme.
+- **Added:** Esc opens the Select Attribute colour picker while typing with the select tool, and
+  with the brush, fill, sample and shifter tools (as in 1.x).
+- **Changed:** the About box follows the layout of the macOS one (icon, name, version, copyright);
+  Esc closes it and the Changelog.
+- **Fixed:** the macOS About panel showed `2.0.0` for a beta; it now shows the full version.
+- **Changed:** `install.sh` (Linux) writes the application-menu entry with full paths, also for
+  prefixes outside the standard directories, refreshes the desktop caches, and recreates the
+  entry when upgrading.
+
 ## 2.0.0-beta.2 (2026-12-08)
 
 - **Added:** "New Version Available" button on the start screen, with Preferences for turning the
