@@ -2,6 +2,18 @@
 
 Versions are shared by every crate in the workspace.
 
+## 2.0.0-beta.4 (2026-12-10)
+
+- **Added:** Interface Scale slider in Preferences (0.75 to 2.0 in steps of 0.25, applied when you
+  press Save).
+- **Fixed:** Ctrl+Shift+= zoomed the whole interface with no way to zoom it back out; egui's own
+  interface zoom is off, and Ctrl+=, Ctrl++, Ctrl+Shift+= and Ctrl+- zoom the canvas only.
+- **Fixed:** renaming a layer: pressing Enter now stores the new name.
+- **Changed:** Preferences is now Ctrl+Shift+, (it clashed with Ctrl+, for the previous character
+  set) and works while typing in the canvas.
+- **Changed:** on macOS, Help > About opens the same About panel as the application menu, instead
+  of a second, different About window.
+
 ## 2.0.0-beta.3 (2026-12-09)
 
 - **Fixed:** dialogs could open behind the main window on Windows and macOS (for instance Open from the

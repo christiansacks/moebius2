@@ -25,6 +25,8 @@ pub struct Prefs {
     pub use_backup: bool,
     pub backup_folder: String,
     pub discord: bool,
+    /// Interface scale, 0.75..=2.0 in steps of 0.25.
+    pub ui_scale: f32,
     /// Look for a newer release when the start screen opens.
     pub check_updates: bool,
     /// `release` or `beta` (see `update::Channel`).
@@ -57,6 +59,7 @@ impl Default for Prefs {
             use_backup: false,
             backup_folder: String::new(),
             discord: false,
+            ui_scale: 1.0,
             check_updates: true,
             update_channel: crate::update::Channel::default_for(env!("CARGO_PKG_VERSION"))
                 .name()
@@ -68,6 +71,11 @@ impl Default for Prefs {
             recent_files: Vec::new(),
         }
     }
+}
+
+/// Nearest allowed interface scale.
+pub fn clamp_scale(v: f32) -> f32 {
+    ((v * 4.0).round() / 4.0).clamp(0.75, 2.0)
 }
 
 fn file_in(dir: &str) -> Option<PathBuf> {
@@ -129,6 +137,9 @@ impl Prefs {
         if let Some(n) = v.get("new_document_rows").and_then(Value::as_f64) {
             p.new_document_rows = (n as usize).clamp(1, 100_000);
         }
+        if let Some(n) = v.get("ui_scale").and_then(Value::as_f64) {
+            p.ui_scale = clamp_scale(n as f32);
+        }
         if let Some(n) = v.get("scroll_margin").and_then(Value::as_f64) {
             p.scroll_margin = (n as usize).min(16);
         }
@@ -170,6 +181,7 @@ impl Prefs {
             ("discord".into(), Value::Bool(self.discord)),
             ("check_updates".into(), Value::Bool(self.check_updates)),
             ("update_channel".into(), s(&self.update_channel)),
+            ("ui_scale".into(), Value::Num(self.ui_scale as f64)),
             (
                 "scroll_margin".into(),
                 Value::Num(self.scroll_margin as f64),
@@ -237,6 +249,18 @@ impl Prefs {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ui_scale_snaps_to_steps_and_range() {
+        assert_eq!(clamp_scale(1.1), 1.0);
+        assert_eq!(clamp_scale(1.2), 1.25);
+        assert_eq!(clamp_scale(0.1), 0.75);
+        assert_eq!(clamp_scale(9.0), 2.0);
+        let p = Prefs::parse(r#"{"ui_scale": 1.5}"#);
+        assert_eq!(p.ui_scale, 1.5);
+        assert_eq!(Prefs::parse(&p.to_json()).ui_scale, 1.5);
+        assert_eq!(Prefs::default().ui_scale, 1.0);
+    }
+
     use super::*;
 
     #[test]

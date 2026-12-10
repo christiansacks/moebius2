@@ -1810,7 +1810,7 @@ dependencies = [
 
 [[package]]
 name = "libtextmode"
-version = "2.0.0-beta.3"
+version = "2.0.0-beta.4"
 
 [[package]]
 name = "linebender_resource_handle"
@@ -1903,19 +1903,20 @@ dependencies = [
 
 [[package]]
 name = "moebius2-editor"
-version = "2.0.0-beta.3"
+version = "2.0.0-beta.4"
 dependencies = [
  "libtextmode",
 ]
 
 [[package]]
 name = "moebius2-gui"
-version = "2.0.0-beta.3"
+version = "2.0.0-beta.4"
 dependencies = [
  "eframe",
  "image",
  "libtextmode",
  "moebius2-editor",
+ "objc2 0.6.5",
  "ureq",
  "winresource",
 ]

@@ -105,6 +105,18 @@ impl PrefsDialog {
                                 });
                             ui.end_row();
                         });
+                        ui.horizontal(|ui| {
+                            ui.label("Interface Scale");
+                            ui.spacing_mut().slider_width = 140.0;
+                            ui.add(
+                                egui::Slider::new(&mut d.ui_scale, 0.75..=2.0)
+                                    .step_by(0.25)
+                                    .custom_formatter(|v, _| format!("{v:.2}")),
+                            );
+                            if ui.button("Reset").clicked() {
+                                d.ui_scale = 1.0;
+                            }
+                        });
                         ui.checkbox(&mut d.use_numpad, "Use Numpad Keys as Function Keys");
                         ui.checkbox(&mut d.use_shift, "Use Shift and Movement to Select");
                         ui.checkbox(&mut d.chunked_undo, "Chunked Undo for Freehand Tools");

@@ -280,6 +280,8 @@ fn install_style(ctx: &egui::Context) {
     // The look is dark-only; without this a light OS theme selects egui's untouched light style
     // (dark menu text, white-on-white lists).
     ctx.set_theme(egui::ThemePreference::Dark);
+    // Ctrl +/-/0 zoom the canvas (menus.rs); egui's own whole-interface zoom would fight with it.
+    ctx.options_mut(|o| o.zoom_with_keyboard = false);
     let mut v = egui::Visuals::dark();
     v.panel_fill = DARK_MID;
     v.window_fill = Color32::from_rgb(30, 32, 40); // #1e2028 as in the font picker dialog
@@ -376,6 +378,7 @@ impl App {
         install_fonts(ctx);
         install_style(ctx);
         let prefs = prefs::Prefs::load();
+        ctx.set_zoom_factor(prefs.ui_scale);
         let cli = parse_cli();
         let arg = cli.path.clone();
         let doc = match &arg {
@@ -1811,16 +1814,7 @@ impl App {
             }
             Dialog::About => {
                 let icon = about_icon(ctx);
-                // macOS' own About panel reads "Version 2.0.0-beta.2 (2.0.0)"; this one is its twin
-                let build = env!("CARGO_PKG_VERSION")
-                    .split('-')
-                    .next()
-                    .unwrap_or_default();
-                let version = if cfg!(target_os = "macos") {
-                    format!("Version {} ({build})", env!("CARGO_PKG_VERSION"))
-                } else {
-                    format!("Version {}", env!("CARGO_PKG_VERSION"))
-                };
+                let version = format!("Version {}", env!("CARGO_PKG_VERSION"));
                 if popup::show(
                     ctx,
                     "about",
@@ -1994,6 +1988,9 @@ impl eframe::App for App {
                 Start::Open => self.proceed(Pending::Open),
                 Start::Connect { server, pass } => self.connect(&server, &pass),
             }
+        }
+        if (ctx.zoom_factor() - self.prefs.ui_scale).abs() > 1e-3 {
+            ctx.set_zoom_factor(self.prefs.ui_scale);
         }
         if std::mem::take(&mut self.ed.want_select_attribute) && matches!(self.dialog, Dialog::None)
         {

@@ -1,6 +1,29 @@
 [0m
                  [1mChangelog[0m
 
+       Ver. 2.0.0-beta.4 2026-12-10
+
+ [1mFeature: [0mInterface Scale slider in
+   Preferences, 0.75 to 2.0 in steps of
+   0.25
+
+ [1mFix: [0mCtrl+Shift+= zoomed the whole
+   interface with no way back; Ctrl+=,
+   Ctrl++ and Ctrl+- now only zoom the
+   canvas
+
+ [1mFix: [0mRenaming a layer: Enter now stores
+   the new name
+
+ [1mFix: [0mPreferences is now Ctrl+Shift+, so
+   Ctrl+, and Ctrl+. always change the
+   character set while typing
+
+ [1mFix: [0mmacOS: Help > About opens the same
+   About panel as the Apple menu
+
+                    	 
+
        Ver. 2.0.0-beta.3 2026-12-09
 
  [1mFeature: [0mEsc opens the Select Attribute
@@ -620,4 +643,4 @@
    keyboard additions
 
 
-SAUCE00Changelog                          MeaTLoTioN          grAvY               20261209u8  , n     IBM VGA               
+SAUCE00Changelog                          MeaTLoTioN          grAvY               20261210¹:  , …     IBM VGA               

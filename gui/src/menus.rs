@@ -177,7 +177,7 @@ fn shortcuts() -> Vec<(KeyboardShortcut, Cmd)> {
         (sc(ca, Key::ArrowLeft), Scroll(ScrollId::Left)),
         (sc(ca, Key::ArrowRight), Scroll(ScrollId::Right)),
         (sc(CTRL, Key::N), New),
-        (sc(CTRL, Key::Comma), Preferences),
+        (sc(cs, Key::Comma), Preferences),
         (sc(Modifiers::ALT, Key::A), SelectAttribute),
         (sc(CTRL, Key::K), Crop),
         (sc(CTRL, Key::O), Open),
@@ -186,9 +186,14 @@ fn shortcuts() -> Vec<(KeyboardShortcut, Cmd)> {
         (sc(CTRL, Key::I), EditSauce),
         (sc(CTRL, Key::E), IceColors),
         (sc(cs, Key::Y), XtermBase16),
+        // Ctrl+Shift+= / Ctrl++ and Ctrl+Shift+- zoom the canvas too (egui's own interface zoom is off)
+        (sc(cs, Key::Equals), ZoomIn),
+        (sc(cs, Key::Plus), ZoomIn),
+        (sc(cs, Key::Minus), ZoomOut),
         (sc(CTRL, Key::F), Use9px),
         (sc(CTRL, Key::D), DefaultColor),
         (sc(CTRL, Key::Equals), ZoomIn),
+        (sc(CTRL, Key::Plus), ZoomIn),
         (sc(CTRL, Key::Minus), ZoomOut),
         (sc(CTRL, Key::ArrowUp), PrevFg),
         (sc(CTRL, Key::ArrowDown), NextFg),
@@ -310,7 +315,7 @@ impl App {
             | OpUnderneath => operating,
             Tool(_) => !matches!(tool, Some(Tool::Select) | Some(Tool::Font)),
             PrevCharSet | NextCharSet | DefaultCharSet | Line(_) | Scroll(_) => editing,
-            Preferences | ToggleStatus => !editing,
+            ToggleStatus => !editing,
             ToggleInsert => true,
             _ => true,
         }
@@ -934,7 +939,13 @@ impl App {
                     pass: String::new(),
                 }
             }
-            About => self.dialog = Dialog::About,
+            About => {
+                if cfg!(target_os = "macos") {
+                    native_about();
+                } else {
+                    self.dialog = Dialog::About;
+                }
+            }
             Art(id) => {
                 let (title, bytes): (&str, &[u8]) = match id {
                     ArtId::Cheatsheet => {
@@ -1328,6 +1339,23 @@ impl App {
 
 /// Menu bodies taller than the window scroll: with the mouse wheel, or by holding the pointer
 /// near the top or bottom edge (like the legacy menus).
+/// macOS: the standard About panel, the same one the application menu opens (it reads the
+/// name, icon, version and copyright from the bundle's `Info.plist`).
+#[cfg(target_os = "macos")]
+fn native_about() {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    let sender: *const AnyObject = std::ptr::null();
+    // SAFETY: both selectors exist on NSApplication and this runs on the main (UI) thread.
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let _: () = msg_send![app, orderFrontStandardAboutPanel: sender];
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn native_about() {}
+
 fn scroll_menu(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     const EDGE: f32 = 20.0;
     let max_h = (ui.ctx().content_rect().bottom() - ui.max_rect().top() - 8.0).max(100.0);

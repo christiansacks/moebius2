@@ -139,7 +139,11 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, st: &mut LayersState) {
                             Vec2::new(rect.width() - 52.0, 20.0),
                         );
                         let r = ui.put(edit_rect, egui::TextEdit::singleline(text));
-                        r.request_focus();
+                        // Ask for focus only when the field has not got it yet: asking again in the
+                        // frame Enter was pressed cancels the lost-focus that ends the edit.
+                        if !r.has_focus() && !r.lost_focus() {
+                            r.request_focus();
+                        }
                         let done = r.lost_focus();
                         let cancel = ui.input(|i| i.key_pressed(egui::Key::Escape));
                         if done || cancel {
