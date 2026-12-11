@@ -124,6 +124,25 @@ fn is_special(key: Key) -> bool {
     !matches!(code(key).as_str(), c if c.starts_with("Key") || c.starts_with("Digit") || c == "Space")
 }
 
+fn shared_clip_path() -> Option<std::path::PathBuf> {
+    crate::prefs::data_file("clipboard.json")
+}
+
+/// Put a copied or cut block on the system clipboard as text.
+pub fn copy_to_system(ctx: &egui::Context, ed: &mut Editor, clip: Option<moebius2_editor::Clip>) {
+    if let Some(clip) = clip {
+        let text = ed.remember_clipboard_text(&clip);
+        ctx.copy_text(text);
+        // the system clipboard only carries text; this lets another Moebius window get the colours
+        if let (Some(path), Some(json)) = (shared_clip_path(), ed.clipboard_share()) {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::write(path, json);
+        }
+    }
+}
+
 /// Forward this frame's key presses and typed text to the editor.
 pub fn keyboard(ctx: &egui::Context, ed: &mut Editor) {
     let events = ctx.input(|i| i.events.clone());
@@ -171,15 +190,16 @@ pub fn keyboard(ctx: &egui::Context, ed: &mut Editor) {
                 }
             }
             Event::Copy => {
-                ed.copy();
+                let clip = ed.copy();
+                copy_to_system(ctx, ed, clip);
             }
             Event::Cut => {
-                ed.cut();
+                let clip = ed.cut();
+                copy_to_system(ctx, ed, clip);
             }
-            Event::Paste(_) => {
-                if let Some(c) = ed.clipboard.clone() {
-                    ed.paste(&c);
-                }
+            Event::Paste(text) => {
+                let shared = shared_clip_path().and_then(|p| std::fs::read_to_string(p).ok());
+                ed.paste_text(&text, shared.as_deref());
             }
             _ => {}
         }

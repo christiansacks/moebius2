@@ -34,7 +34,108 @@ impl Clip {
     }
 }
 
+impl Clip {
+    /// The plain text form put on the system clipboard (CP437 mapped to Unicode, transparent cells
+    /// as spaces, lines joined with `\n`).
+    pub fn to_text(&self) -> String {
+        let mut out = String::with_capacity((self.columns + 1) * self.rows);
+        for y in 0..self.rows {
+            if y > 0 {
+                out.push('\n');
+            }
+            for x in 0..self.columns {
+                out.push(match self.data[y * self.columns + x] {
+                    Some(b) => libtextmode::encodings::cp437_to_unicode(b.code),
+                    None => ' ',
+                });
+            }
+        }
+        out
+    }
+
+    /// A clip of the lines in `text`, painted in the given colours; short lines are padded with
+    /// spaces and characters CP437 does not have become spaces. `None` for empty text.
+    pub fn from_text(text: &str, colors: &crate::Colors) -> Option<Clip> {
+        let mut lines: Vec<Vec<char>> = text
+            .split('\n')
+            .map(|l| l.trim_end_matches('\r').chars().collect())
+            .collect();
+        if lines.len() > 1 && lines.last().is_some_and(|l| l.is_empty()) {
+            lines.pop();
+        }
+        let columns = lines.iter().map(Vec::len).max().unwrap_or(0);
+        if columns == 0 {
+            return None;
+        }
+        let mut data = Vec::with_capacity(columns * lines.len());
+        for line in &lines {
+            for x in 0..columns {
+                let code = line.get(x).map_or(32, |&c| {
+                    match libtextmode::encodings::unicode_to_cp437(c as u32) {
+                        0 => 32,
+                        n => n,
+                    }
+                });
+                data.push(Some(Block {
+                    code,
+                    fg: colors.fg,
+                    bg: colors.bg,
+                    fg_rgb: colors.fg_rgb,
+                    bg_rgb: colors.bg_rgb,
+                    fg_idx: colors.fg_idx,
+                    bg_idx: colors.bg_idx,
+                }));
+            }
+        }
+        Some(Clip {
+            columns,
+            rows: lines.len(),
+            data,
+            transparent: false,
+            underneath: false,
+            is_move: false,
+        })
+    }
+}
+
 impl Editor {
+    /// Remember (and return) the text a copy put on the system clipboard, so pasting it back
+    /// restores the colours instead of rebuilding the block from plain text.
+    pub fn remember_clipboard_text(&mut self, clip: &Clip) -> String {
+        self.clipboard_text = clip.to_text();
+        self.clipboard_text.clone()
+    }
+
+    /// What to save next to the system clipboard text after a copy (see `paste_text`).
+    pub fn clipboard_share(&self) -> Option<String> {
+        let clip = self.clipboard.as_ref()?;
+        Some(crate::clip_share_json(&self.clipboard_text, clip))
+    }
+
+    /// Paste the system clipboard's text. A block this window copied last keeps its colours; so does
+    /// one another Moebius window saved (`shared` holds what `clipboard_share` produced there); any
+    /// other text becomes a block in the current colours.
+    pub fn paste_text(&mut self, text: &str, shared: Option<&str>) {
+        let norm = |s: &str| s.replace("\r\n", "\n");
+        let own = self.clipboard.is_some() && norm(text) == norm(&self.clipboard_text);
+        let clip = if own {
+            self.clipboard.clone()
+        } else {
+            shared
+                .and_then(|j| crate::clip_from_share_json(j, text))
+                .or_else(|| Clip::from_text(text, &self.colors))
+        };
+        // "Paste As Selection" asked for the clipboard; the text arrives a frame later
+        let as_selection = std::mem::take(&mut self.paste_as_selection_next);
+        if let Some(c) = clip {
+            if as_selection {
+                self.paste_as_selection(c);
+            } else {
+                self.paste(&c);
+            }
+        }
+    }
+
     /// Copy a rectangle of the active layer (or the canvas when there is one layer).
     pub fn get_clip(&self, sx: i64, sy: i64, dx: i64, dy: i64) -> Clip {
         let dx = dx.min(self.doc.columns as i64 - 1);

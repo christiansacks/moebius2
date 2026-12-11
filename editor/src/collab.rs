@@ -240,6 +240,28 @@ fn clip_to_value(c: &Clip) -> Value {
     ])
 }
 
+/// A clip plus the plain text it was copied as, in the form another Moebius window can read back
+/// to recover the colours (the system clipboard itself only carries the text).
+pub fn clip_share_json(text: &str, clip: &Clip) -> String {
+    let mut v = clip_to_value(clip);
+    if let Value::Obj(o) = &mut v {
+        o.push(("text".into(), Value::Str(text.to_string())));
+        o.push(("transparent".into(), Value::Bool(clip.transparent)));
+        o.push(("underneath".into(), Value::Bool(clip.underneath)));
+    }
+    libtextmode::json::write(&v)
+}
+
+/// The clip in `json` (see `clip_share_json`), if it was copied as exactly `text`.
+pub fn clip_from_share_json(json: &str, text: &str) -> Option<Clip> {
+    let norm = |s: &str| s.replace("\r\n", "\n");
+    let v = libtextmode::json::parse(json).ok()?;
+    if norm(v.get("text")?.as_str()?) != norm(text) {
+        return None;
+    }
+    clip_from_value(&v)
+}
+
 fn int_of(v: Option<&Value>) -> i64 {
     v.and_then(Value::as_f64).unwrap_or(0.0) as i64
 }

@@ -1,6 +1,23 @@
 [0m
                  [1mChangelog[0m
 
+       Ver. 2.0.0-beta.5 2026-12-11
+
+ [1mFix: [0mCopy and paste now use the system
+   clipboard: paste text from other
+   applications, and blocks between
+   Moebius windows keep their colours
+
+ [1mFix: [0mPaste As Selection works with the
+   system clipboard too
+
+ [1mFeature: [0mFile > New opens a blank
+   document in a new window; New in
+   Current Window (Ctrl+Alt+N) replaces
+   the current one
+
+                    	 
+
        Ver. 2.0.0-beta.4 2026-12-10
 
  [1mFeature: [0mInterface Scale slider in
@@ -643,4 +660,4 @@
    keyboard additions
 
 
-SAUCE00Changelog                          MeaTLoTioN          grAvY               20261210¹:  , …     IBM VGA               
+SAUCE00Changelog                          MeaTLoTioN          grAvY               20261211|<  , –     IBM VGA               

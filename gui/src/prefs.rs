@@ -91,6 +91,11 @@ fn file_in(dir: &str) -> Option<PathBuf> {
     Some(base.join(dir).join("prefs.json"))
 }
 
+/// A file in the settings folder (next to `prefs.json`).
+pub fn data_file(name: &str) -> Option<PathBuf> {
+    Some(file()?.parent()?.join(name))
+}
+
 fn file() -> Option<PathBuf> {
     file_in("moebius2")
 }

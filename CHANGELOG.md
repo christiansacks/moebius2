@@ -2,6 +2,16 @@
 
 Versions are shared by every crate in the workspace.
 
+## 2.0.0-beta.5 (2026-12-11)
+
+- **Fixed:** copy and paste never used the system clipboard, so nothing could be pasted from another
+  application or another Moebius² window. Copy and cut now also put the block on the clipboard as
+  text; paste reads it. Text from elsewhere is pasted in the current colours, and a block copied in
+  another Moebius² window on the same computer keeps its colours (and transparent cells).
+- **Fixed:** Paste As Selection also uses the system clipboard.
+- **Changed:** File > New opens a blank document in a new window, as in 1.x, without asking about
+  unsaved changes; the new File > New in Current Window (Ctrl+Alt+N) replaces the current document.
+
 ## 2.0.0-beta.4 (2026-12-10)
 
 - **Added:** Interface Scale slider in Preferences (0.75 to 2.0 in steps of 0.25, applied when you

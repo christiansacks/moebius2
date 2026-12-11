@@ -20,7 +20,10 @@ pub mod tools;
 mod transport;
 mod undo;
 
-pub use collab::{block_from_value, block_to_value, Collab, Note, RemoteCursor, User};
+pub use collab::{
+    block_from_value, block_to_value, clip_from_share_json, clip_share_json, Collab, Note,
+    RemoteCursor, User,
+};
 pub use cursor::{Cursor, CursorMode, LineCommand, MoveKey, ScrollDir, Selection, Tool};
 pub use fonttool::FontTool;
 pub use keyboard::KeyEvent;
@@ -100,6 +103,10 @@ pub struct Editor {
     pub chunked_undo: bool,
     /// The last block copied or cut (what the system clipboard holds).
     pub clipboard: Option<Clip>,
+    /// The text our last copy put on the system clipboard.
+    pub clipboard_text: String,
+    /// The next text pasted from the system clipboard becomes a floating selection.
+    pub paste_as_selection_next: bool,
     pub mouse: Mouse,
     pub font_tool: FontTool,
     /// The collaboration session, when connected to a server.
@@ -149,6 +156,8 @@ impl Editor {
             use_shift: true,
             chunked_undo: true,
             clipboard: None,
+            clipboard_text: String::new(),
+            paste_as_selection_next: false,
             mouse: Mouse::default(),
             font_tool: FontTool::default(),
             collab: None,

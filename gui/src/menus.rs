@@ -20,6 +20,7 @@ use std::path::Path;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Cmd {
     New,
+    NewCurrent,
     Open,
     OpenCurrent,
     Save,
@@ -177,6 +178,7 @@ fn shortcuts() -> Vec<(KeyboardShortcut, Cmd)> {
         (sc(ca, Key::ArrowLeft), Scroll(ScrollId::Left)),
         (sc(ca, Key::ArrowRight), Scroll(ScrollId::Right)),
         (sc(CTRL, Key::N), New),
+        (sc(ca, Key::N), NewCurrent),
         (sc(cs, Key::Comma), Preferences),
         (sc(Modifiers::ALT, Key::A), SelectAttribute),
         (sc(CTRL, Key::K), Crop),
@@ -605,7 +607,18 @@ impl App {
     pub(crate) fn run(&mut self, cmd: Cmd) {
         use Cmd::*;
         match cmd {
-            New => self.guard(Pending::New),
+            New => {
+                // like the legacy "New": a blank document in another window
+                let started = std::process::Command::new(
+                    std::env::current_exe().unwrap_or_else(|_| "moebius2".into()),
+                )
+                .arg("--start-new")
+                .spawn();
+                if let Err(e) = started {
+                    self.dialog = Dialog::Message(format!("Could not start a new window: {e}"));
+                }
+            }
+            NewCurrent => self.guard(Pending::New),
             Open => {
                 // like the legacy "Open…": the file opens in another window
                 self.open_in_new = true;
@@ -742,9 +755,10 @@ impl App {
             }
             ToggleMirror => self.ed.mirror_mode = !self.ed.mirror_mode,
             PasteAsSelection => {
-                if let Some(c) = self.ed.clipboard.clone() {
-                    self.ed.paste_as_selection(c);
-                }
+                // the system clipboard arrives as an Event::Paste on the next frame
+                self.ed.paste_as_selection_next = true;
+                self.ctx
+                    .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
             }
             Line(c) => self.ed.cursor_line_command(match c {
                 LineCommandId::LeftJustify => LineCommand::LeftJustify,
@@ -1019,6 +1033,7 @@ impl App {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| scroll_menu(ui, |ui| {
                 self.item(ui, "New", New);
+                self.item(ui, "New in Current Window", NewCurrent);
                 self.item(ui, "Duplicate as New Document", Duplicate);
                 ui.separator();
                 self.item(ui, "Open…", Open);
@@ -1069,17 +1084,18 @@ impl App {
                 self.check(ui, "Mirror Mode", self.ed.mirror_mode, ToggleMirror);
                 ui.separator();
                 if ui.button("Cut").clicked() {
-                    self.ed.cut();
+                    let clip = self.ed.cut();
+                    crate::input::copy_to_system(&self.ctx, &mut self.ed, clip);
                     ui.close();
                 }
                 if ui.button("Copy").clicked() {
-                    self.ed.copy();
+                    let clip = self.ed.copy();
+                    crate::input::copy_to_system(&self.ctx, &mut self.ed, clip);
                     ui.close();
                 }
                 if ui.button("Paste").clicked() {
-                    if let Some(c) = self.ed.clipboard.clone() {
-                        self.ed.paste(&c);
-                    }
+                    // the system clipboard arrives as an Event::Paste on the next frame
+                    self.ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste);
                     ui.close();
                 }
                 self.item(ui, "Paste As Selection", PasteAsSelection);
