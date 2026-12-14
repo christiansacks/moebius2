@@ -678,9 +678,9 @@ mod tests {
         assert!(b.create_folder("a/b").is_err());
         assert!(b.create_folder("..").is_err());
         assert!(b.create_folder("  ").is_err());
-        let mut ro = FileBrowser::new_dir("t", "/proc");
+        b.dir = dir.join("missing");
         assert!(
-            ro.create_folder("nope").is_err(),
+            b.create_folder("nope").is_err(),
             "creation failure is reported"
         );
         std::fs::remove_dir_all(dir).unwrap();
