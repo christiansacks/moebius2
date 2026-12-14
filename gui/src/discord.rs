@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-const CLIENT_ID: &str = "586883052379308062";
+const CLIENT_ID: &str = "1582125893986418808";
 
 pub struct Presence {
     stop: Arc<AtomicBool>,
@@ -76,7 +76,7 @@ fn run(stop: &AtomicBool) -> Option<()> {
     let mut body = vec![0u8; len];
     pipe.read_exact(&mut body).ok()?;
     let activity = format!(
-        r#"{{"cmd":"SET_ACTIVITY","args":{{"pid":{},"activity":{{"details":"Pushing blocks","assets":{{"large_image":"default","large_text":"Moebius"}}}}}},"nonce":"moebius2"}}"#,
+        r#"{{"cmd":"SET_ACTIVITY","args":{{"pid":{},"activity":{{"details":"Pushing blocks","assets":{{"large_image":"default","large_text":"Moebius²"}}}}}},"nonce":"moebius2"}}"#,
         std::process::id()
     );
     pipe.write_all(&frame(1, &activity)).ok()?;

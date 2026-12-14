@@ -112,7 +112,49 @@ fn ext_of(name: &str) -> String {
         .unwrap_or_default()
 }
 
-fn home() -> PathBuf {
+/// Small-caps heading in a dialog sidebar (shared with the folder / Save As browser).
+pub(crate) fn heading(ui: &mut egui::Ui, t: &str) {
+    ui.add_space(8.0);
+    ui.label(
+        RichText::new(t.to_uppercase())
+            .size(10.0)
+            .strong()
+            .color(Color32::from_white_alpha(90)),
+    );
+}
+
+/// One clickable sidebar row; true when clicked.
+pub(crate) fn item(ui: &mut egui::Ui, label: &str, active: bool, tip: Option<String>) -> bool {
+    let (rect, resp) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
+    if active {
+        ui.painter().rect_filled(
+            rect,
+            3.0,
+            Color32::from_rgba_unmultiplied(100, 140, 255, 64),
+        );
+    } else if resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, 3.0, Color32::from_white_alpha(20));
+    }
+    ui.painter().with_clip_rect(rect).text(
+        Pos2::new(rect.left() + 8.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(12.0),
+        if active {
+            Color32::WHITE
+        } else {
+            Color32::from_white_alpha(190)
+        },
+    );
+    if let Some(t) = tip {
+        resp.clone().on_hover_text(t);
+    }
+    resp.clicked()
+}
+
+pub(crate) fn home() -> PathBuf {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map_or_else(|| PathBuf::from("."), PathBuf::from)
@@ -787,44 +829,6 @@ impl FilePicker {
             Some(self.dir.clone())
         } else {
             None
-        };
-        let heading = |ui: &mut egui::Ui, t: &str| {
-            ui.add_space(8.0);
-            ui.label(
-                RichText::new(t.to_uppercase())
-                    .size(10.0)
-                    .strong()
-                    .color(Color32::from_white_alpha(90)),
-            );
-        };
-        let item = |ui: &mut egui::Ui, label: &str, active: bool, tip: Option<String>| -> bool {
-            let (rect, resp) =
-                ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
-            if active {
-                ui.painter().rect_filled(
-                    rect,
-                    3.0,
-                    Color32::from_rgba_unmultiplied(100, 140, 255, 64),
-                );
-            } else if resp.hovered() {
-                ui.painter()
-                    .rect_filled(rect, 3.0, Color32::from_white_alpha(20));
-            }
-            ui.painter().with_clip_rect(rect).text(
-                Pos2::new(rect.left() + 8.0, rect.center().y),
-                Align2::LEFT_CENTER,
-                label,
-                FontId::proportional(12.0),
-                if active {
-                    Color32::WHITE
-                } else {
-                    Color32::from_white_alpha(190)
-                },
-            );
-            if let Some(t) = tip {
-                resp.clone().on_hover_text(t);
-            }
-            resp.clicked()
         };
         if cfg!(windows) {
             heading(ui, "Drives");

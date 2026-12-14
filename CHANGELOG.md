@@ -2,6 +2,17 @@
 
 Versions are shared by every crate in the workspace.
 
+## 2.0.0-beta.6 (2026-12-14)
+
+- **Changed:** Save As, the export dialogs and the folder choosers (backup folder, TDF fonts
+  folder) now look like a native file dialog: a places sidebar (home folders, drives and mounted
+  volumes), a clickable breadcrumb path (Ctrl+L or the pencil button to type a path), a full-height
+  file list with sizes, and the buttons at the bottom. The dialog has a fixed size, so tiling window
+  managers float it.
+- **Added:** New Folder in those dialogs, with an error message when the folder cannot be created.
+- **Changed:** Discord Rich Presence now shows as Moebius² with the new icon.
+- **Changed:** the application icon has the ² of the splash screen.
+
 ## 2.0.0-beta.5 (2026-12-11)
 
 - **Fixed:** copy and paste never used the system clipboard, so nothing could be pasted from another

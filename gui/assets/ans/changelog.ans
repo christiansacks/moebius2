@@ -1,6 +1,23 @@
 [0m
                  [1mChangelog[0m
 
+       Ver. 2.0.0-beta.6 2026-12-14
+
+ [1mFeature: [0mSave As, exports and folder choosers
+   look like a native file dialog:
+   places sidebar, clickable path
+   (Ctrl+L to type one), file list;
+   fixed size so tiling WMs float it
+
+ [1mFeature: [0mNew Folder button in those dialogs
+
+ [1mFeature: [0mDiscord Rich Presence shows as
+   Moebiusý with the new icon
+
+ [1mFeature: [0mNew application icon with the ý
+
+                    	 
+
        Ver. 2.0.0-beta.5 2026-12-11
 
  [1mFix: [0mCopy and paste now use the system
@@ -660,4 +677,4 @@
    keyboard additions
 
 
-SAUCE00Changelog                          MeaTLoTioN          grAvY               20261211|<  , –     IBM VGA               
+SAUCE00Changelog                          MeaTLoTioN          grAvY               20261214K>  , §     IBM VGA               
