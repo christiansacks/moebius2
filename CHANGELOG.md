@@ -2,6 +2,12 @@
 
 Versions are shared by every crate in the workspace.
 
+## 2.0.0-rc.2 (2026-12-17)
+
+- **Changed:** while connected to a collaboration server, the Layers panel says that layers are
+  local to you and that everyone else sees the combined canvas (the collaboration protocol shares
+  one flat canvas; this is the same as in 1.x).
+
 ## 2.0.0-rc.1 (2026-12-17)
 
 First release candidate: if no problems are reported, this becomes 2.0.0.

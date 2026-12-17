@@ -84,6 +84,19 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, st: &mut LayersState) {
         ui.label(format!("{pct:.0} %"));
     });
     ui.separator();
+    if ed.collab.is_some() {
+        // the collaboration protocol shares one flat canvas: drawing on any layer sends the
+        // cells, but the layers themselves (and changes to them) stay on this computer
+        ui.label(
+            RichText::new(
+                "Layers are local to you in a shared session. Everyone else sees the combined canvas.",
+            )
+            .size(11.0)
+            .italics()
+            .color(Color32::from_white_alpha(140)),
+        );
+        ui.add_space(2.0);
+    }
 
     // Highest layer on top. Plain documents show their one implicit layer.
     let mut rows: Vec<egui::Rect> = Vec::new();

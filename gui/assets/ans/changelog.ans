@@ -1,6 +1,14 @@
 [0m
                  [1mChangelog[0m
 
+       Ver. 2.0.0-rc.2 2026-12-17
+
+ [1mFeature: [0mLayers panel notes that layers are
+   local to you in a shared session;
+   others see the combined canvas
+
+                    	 
+
        Ver. 2.0.0-rc.1 2026-12-17
 
  [1mFeature: [0mRemember password for a server, on
@@ -704,4 +712,4 @@
    keyboard additions
 
 
-SAUCE00Changelog                          MeaTLoTioN          grAvY               20261217+A  , Â     IBM VGA               
+SAUCE00Changelog                          MeaTLoTioN          grAvY               20261217íA  , Ê     IBM VGA               
