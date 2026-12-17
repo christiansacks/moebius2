@@ -2,6 +2,26 @@
 
 Versions are shared by every crate in the workspace.
 
+## 2.0.0-rc.1 (2026-12-17)
+
+First release candidate: if no problems are reported, this becomes 2.0.0.
+
+- **Added:** Remember password, on the start screen and in Network > Connect. A remembered password
+  is kept per server in `server_passwords.json` next to the preferences, readable only by you
+  (not encrypted), and only after the server has accepted it.
+- **Added:** Preferences > Also Back Up Shared Sessions I Am Connected To: choose whether the hourly
+  backup also keeps your own copy of a collaboration server's canvas (on by default, as before).
+- **Fixed:** the hourly backup of a collaboration session that is an animation is saved as `.mob`
+  with all its frames; it used to be a single-frame `.ans`.
+- **Fixed:** the hourly backup of a session could not be written on Windows, because a `host:port`
+  server name is not a valid file name; such characters are now replaced.
+- **Fixed:** no hourly backup is written for a session whose connection has dropped.
+- **Fixed:** opening a file that cannot be read (from the command line, a file association or by
+  dragging it onto the program) crashed the editor; it now starts with a blank document and says
+  why the file could not be opened.
+- **Fixed:** Network > Connect now starts with your server, nickname and group from the
+  preferences; connecting from it no longer stored an empty nickname.
+
 ## 2.0.0-beta.6 (2026-12-14)
 
 - **Changed:** Save As, the export dialogs and the folder choosers (backup folder, TDF fonts

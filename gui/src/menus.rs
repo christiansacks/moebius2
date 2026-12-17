@@ -947,10 +947,15 @@ impl App {
             }
             Connect => {
                 self.dialog = Dialog::Connect {
-                    server: "localhost".into(),
-                    nick: String::new(),
-                    group: String::new(),
+                    server: if self.prefs.server.trim().is_empty() {
+                        "localhost".into()
+                    } else {
+                        self.prefs.server.clone()
+                    },
+                    nick: self.prefs.nick.clone(),
+                    group: self.prefs.group.clone(),
                     pass: String::new(),
+                    remembered: Default::default(),
                 }
             }
             About => {

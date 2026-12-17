@@ -23,6 +23,8 @@ pub struct Prefs {
     /// Seconds a file shared online is kept (legacy `retention`).
     pub retention: String,
     pub use_backup: bool,
+    /// Also back up the shared canvas of a collaboration session you are connected to.
+    pub backup_sessions: bool,
     pub backup_folder: String,
     pub discord: bool,
     /// Interface scale, 0.75..=2.0 in steps of 0.25.
@@ -57,6 +59,7 @@ impl Default for Prefs {
             scroll_margin: 0,
             retention: "8035200".into(),
             use_backup: false,
+            backup_sessions: true,
             backup_folder: String::new(),
             discord: false,
             ui_scale: 1.0,
@@ -123,6 +126,7 @@ impl Prefs {
         s("backup_folder", &mut p.backup_folder);
         b("chunked_undo", &mut p.chunked_undo);
         b("use_backup", &mut p.use_backup);
+        b("backup_sessions", &mut p.backup_sessions);
         b("discord", &mut p.discord);
         b("check_updates", &mut p.check_updates);
         s("update_channel", &mut p.update_channel);
@@ -183,6 +187,7 @@ impl Prefs {
             ("backup_folder".into(), s(&self.backup_folder)),
             ("chunked_undo".into(), Value::Bool(self.chunked_undo)),
             ("use_backup".into(), Value::Bool(self.use_backup)),
+            ("backup_sessions".into(), Value::Bool(self.backup_sessions)),
             ("discord".into(), Value::Bool(self.discord)),
             ("check_updates".into(), Value::Bool(self.check_updates)),
             ("update_channel".into(), s(&self.update_channel)),

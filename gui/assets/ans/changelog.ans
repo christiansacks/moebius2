@@ -1,6 +1,33 @@
 [0m
                  [1mChangelog[0m
 
+       Ver. 2.0.0-rc.1 2026-12-17
+
+ [1mFeature: [0mRemember password for a server, on
+   the start screen and in Network >
+   Connect (stored unencrypted, only
+   you can read the file)
+
+ [1mFeature: [0mPreferences: Also Back Up Shared
+   Sessions I Am Connected To
+
+ [1mFix: [0mHourly backup of an animation
+   session is saved as .mob with all
+   its frames
+
+ [1mFix: [0mHourly backups of a server session
+   work on Windows (host:port is not a
+   valid file name) and are skipped when
+   the connection has dropped
+
+ [1mFix: [0mA file that cannot be opened no
+   longer crashes the editor
+
+ [1mFix: [0mNetwork > Connect starts with your
+   server, nickname and group
+
+                    	 
+
        Ver. 2.0.0-beta.6 2026-12-14
 
  [1mFeature: [0mSave As, exports and folder choosers
@@ -677,4 +704,4 @@
    keyboard additions
 
 
-SAUCE00Changelog                          MeaTLoTioN          grAvY               20261214K>  , §     IBM VGA               
+SAUCE00Changelog                          MeaTLoTioN          grAvY               20261217+A  , Â     IBM VGA               

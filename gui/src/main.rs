@@ -18,6 +18,7 @@ mod input;
 mod layers;
 mod menus;
 mod online;
+mod passwords;
 mod popup;
 mod prefs;
 mod prefsdialog;
@@ -150,6 +151,7 @@ pub(crate) enum Dialog {
         nick: String,
         group: String,
         pass: String,
+        remembered: passwords::Remembered,
     },
     ConfirmFill,
     Message(String),
@@ -196,6 +198,8 @@ struct App {
     path: Option<String>,
     dialog: Dialog,
     session: Option<Session>,
+    /// Server and password to remember once the server has accepted them.
+    remember_pass: Option<(String, String)>,
     chat_input: String,
     chat_log: Vec<(String, String, String)>,
     start: Instant,
@@ -381,15 +385,25 @@ impl App {
         ctx.set_zoom_factor(prefs.ui_scale);
         let cli = parse_cli();
         let arg = cli.path.clone();
-        let doc = match &arg {
-            Some(path) => load_document_cols(path, cli.columns).expect("cannot open file"),
-            None => {
-                let mut doc = Document::new(80, prefs.new_document_rows);
-                doc.author = prefs.nick.clone();
-                doc.group = prefs.group.clone();
-                doc
-            }
-        };
+        // a file that cannot be opened (bad path, damaged or unknown format) must not take the
+        // program down: start with a blank document and say why
+        let mut startup_error = None;
+        let loaded = arg
+            .as_deref()
+            .and_then(|path| match load_document_cols(path, cli.columns) {
+                Ok(doc) => Some(doc),
+                Err(e) => {
+                    startup_error = Some(format!("Could not open {path}: {e}"));
+                    None
+                }
+            });
+        let doc = loaded.unwrap_or_else(|| {
+            let mut doc = Document::new(80, prefs.new_document_rows);
+            doc.author = prefs.nick.clone();
+            doc.group = prefs.group.clone();
+            doc
+        });
+        let arg = arg.filter(|_| startup_error.is_none());
         let path = arg.clone();
         let splash = if arg.is_some() || cli.start.is_some() {
             None
@@ -516,11 +530,12 @@ impl App {
             hash: 0,
             zoom: 1.0,
             path,
-            dialog: Dialog::None,
+            dialog: startup_error.map_or(Dialog::None, Dialog::Message),
             splash,
             launch: cli.start,
             open_in_new: false,
             session: None,
+            remember_pass: None,
             chat_input: String::new(),
             chat_log: Vec::new(),
             start: Instant::now(),
@@ -622,14 +637,22 @@ impl App {
     }
 
     /// Join a collaboration server with the nickname and group from the preferences.
-    fn connect(&mut self, server: &str, pass: &str) {
+    ///
+    /// `remember`: `Some(true)` keeps the password once the server accepts it, `Some(false)`
+    /// forgets any saved one, `None` (command line) leaves the saved passwords alone.
+    fn connect(&mut self, server: &str, pass: &str, remember: Option<bool>) {
         self.prefs.server = server.to_string();
         self.prefs.save();
+        if remember == Some(false) {
+            passwords::forget(server);
+        }
         let (n, g) = (self.prefs.nick.clone(), self.prefs.group.clone());
         match Session::connect(&mut self.ed, server, &n, &g, pass) {
             Ok(session) => {
                 self.session = Some(session);
                 self.show_chat = true;
+                self.remember_pass =
+                    (remember == Some(true)).then(|| (server.to_string(), pass.to_string()));
             }
             Err(e) => self.dialog = Dialog::Message(format!("Could not connect to {server}: {e}")),
         }
@@ -708,7 +731,16 @@ impl App {
                     self.chat_log
                         .push((String::new(), String::new(), "Someone has left".into()))
                 }
+                "doc.refused" => {
+                    // a saved password the server no longer accepts is stale
+                    if let Some((server, _)) = self.remember_pass.take() {
+                        passwords::forget(&server);
+                    }
+                }
                 "doc.connected" => {
+                    if let Some((server, pass)) = self.remember_pass.take() {
+                        passwords::save(&server, &pass);
+                    }
                     self.chat_log
                         .push((String::new(), String::new(), "Connected".into()))
                 }
@@ -1227,10 +1259,18 @@ impl App {
 
     /// Write a timestamped copy of the document; identical copies are not kept.
     fn hourly_backup(&mut self) {
-        let file = match (&self.session, &self.path) {
-            (Some(_), _) => format!("{}.ans", self.prefs.server),
-            (None, Some(p)) => p.clone(),
-            (None, None) => "Untitled.ans".to_string(),
+        let session = self
+            .session
+            .as_ref()
+            .map(|_| self.ed.collab.as_ref().is_some_and(|c| c.connected));
+        let Some(file) = backup::source_file(
+            session,
+            self.prefs.backup_sessions,
+            self.ed.doc.animation.is_some(),
+            &self.prefs.server,
+            self.path.as_deref(),
+        ) else {
+            return;
         };
         let format = Format::from_path(Path::new(&file));
         let options = libtextmode::document::EncodeOptions {
@@ -1593,8 +1633,15 @@ impl App {
                     std::env::current_exe().unwrap_or_else(|_| "moebius2".into()),
                 );
                 match c {
-                    splash::Choice::Connect { server, pass } => {
-                        cmd.arg("--connect").arg(server).env("MOEBIUS_PASS", pass);
+                    splash::Choice::Connect {
+                        server,
+                        pass,
+                        remember,
+                    } => {
+                        cmd.arg("--connect")
+                            .arg(server)
+                            .env("MOEBIUS_PASS", pass)
+                            .env("MOEBIUS_REMEMBER", if remember { "1" } else { "0" });
                     }
                     splash::Choice::Open => {
                         cmd.arg("--start-open");
@@ -1878,13 +1925,15 @@ impl App {
                 nick,
                 group,
                 pass,
+                remembered,
             } => {
                 let mut go = false;
+                remembered.sync(server, pass);
                 if popup::show(
                     ctx,
                     "connect",
                     "Connect to Server",
-                    Vec2::new(340.0, 190.0),
+                    Vec2::new(340.0, 214.0),
                     false,
                     true,
                     |ui| {
@@ -1900,6 +1949,10 @@ impl App {
                                 ui.end_row();
                             }
                         });
+                        ui.checkbox(&mut remembered.remember, "Remember password")
+                            .on_hover_text(
+                                "Stored unencrypted on this computer, readable only by you",
+                            );
                         ui.horizontal(|ui| {
                             if ui.button("Connect").clicked() {
                                 go = true;
@@ -1914,10 +1967,11 @@ impl App {
                 }
                 if go {
                     let (s, n, g, p) = (server.clone(), nick.clone(), group.clone(), pass.clone());
+                    let r = remembered.remember;
                     action = Some(Box::new(move |a| {
                         a.prefs.nick = n.clone();
                         a.prefs.group = g.clone();
-                        a.connect(&s, &p);
+                        a.connect(&s, &p, Some(r));
                     }));
                     close = true;
                 }
@@ -1986,7 +2040,11 @@ impl eframe::App for App {
             match start {
                 Start::New => {}
                 Start::Open => self.proceed(Pending::Open),
-                Start::Connect { server, pass } => self.connect(&server, &pass),
+                Start::Connect {
+                    server,
+                    pass,
+                    remember,
+                } => self.connect(&server, &pass, remember),
             }
         }
         if (ctx.zoom_factor() - self.prefs.ui_scale).abs() > 1e-3 {
@@ -2087,7 +2145,11 @@ impl eframe::App for App {
 enum Start {
     New,
     Open,
-    Connect { server: String, pass: String },
+    Connect {
+        server: String,
+        pass: String,
+        remember: Option<bool>,
+    },
 }
 
 struct Cli {
@@ -2113,6 +2175,11 @@ fn parse_cli() -> Cli {
                 cli.start = Some(Start::Connect {
                     server: args.next().unwrap_or_default(),
                     pass: std::env::var("MOEBIUS_PASS").unwrap_or_default(),
+                    remember: match std::env::var("MOEBIUS_REMEMBER").as_deref() {
+                        Ok("1") => Some(true),
+                        Ok("0") => Some(false),
+                        _ => None,
+                    },
                 })
             }
             _ if cli.path.is_none() => cli.path = Some(a),

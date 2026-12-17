@@ -240,6 +240,34 @@ mod tests {
     }
 
     #[test]
+    fn a_beta_or_rc_build_is_offered_the_final_release() {
+        let list = r#"[
+            {"tag_name":"v2.0.0","prerelease":false,"draft":false,"html_url":"https://x/200"},
+            {"tag_name":"v2.0.0-rc.1","prerelease":true,"draft":false,"html_url":"https://x/rc1"},
+            {"tag_name":"v2.0.0-beta.6","prerelease":true,"draft":false,"html_url":"https://x/b6"}
+        ]"#;
+        for current in ["2.0.0-beta.6", "2.0.0-rc.1"] {
+            // both channels see the final release, which outranks every pre-release
+            for ch in [Channel::Release, Channel::Beta] {
+                assert_eq!(newest(list, current, ch).unwrap().version, "2.0.0");
+            }
+        }
+        // a beta build is moved on to the release candidate only on the beta channel
+        let pre = r#"[
+            {"tag_name":"v2.0.0-rc.1","prerelease":true,"draft":false,"html_url":"https://x/rc1"},
+            {"tag_name":"v2.0.0-beta.6","prerelease":true,"draft":false,"html_url":"https://x/b6"}
+        ]"#;
+        assert_eq!(
+            newest(pre, "2.0.0-beta.6", Channel::Beta).unwrap().version,
+            "2.0.0-rc.1"
+        );
+        assert!(newest(pre, "2.0.0-beta.6", Channel::Release).is_none());
+        // a release candidate follows the beta channel by default, and 2.0.0 is up to date
+        assert_eq!(Channel::default_for("2.0.0-rc.1"), Channel::Beta);
+        assert!(newest(list, "2.0.0", Channel::Beta).is_none());
+    }
+
+    #[test]
     fn bad_input_finds_nothing() {
         assert!(newest("not json", "2.0.0", Channel::Beta).is_none());
         assert!(newest("[]", "2.0.0", Channel::Beta).is_none());

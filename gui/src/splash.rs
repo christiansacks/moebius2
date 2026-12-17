@@ -15,7 +15,11 @@ pub enum Choice {
     New,
     Open,
     Settings,
-    Connect { server: String, pass: String },
+    Connect {
+        server: String,
+        pass: String,
+        remember: bool,
+    },
 }
 
 pub struct Splash {
@@ -26,6 +30,7 @@ pub struct Splash {
     start: Instant,
     pub server: String,
     pub pass: String,
+    remembered: crate::passwords::Remembered,
     /// A newer release, once the look-up has found one: shows the "New Version Available" button.
     pub update: Option<crate::update::Release>,
     update_shown: Option<Instant>,
@@ -54,6 +59,7 @@ impl Splash {
             start: Instant::now(),
             server: server.to_string(),
             pass: String::new(),
+            remembered: Default::default(),
             update: None,
             update_shown: None,
         }
@@ -209,13 +215,29 @@ impl Splash {
                         })
                         .inner
                     };
-                let fields_bottom = bottom - 49.0;
+                self.remembered.sync(&self.server, &mut self.pass);
+                // room for the Remember password checkbox between the fields and Connect
+                let fields_bottom = bottom - 49.0 - 22.0;
                 if field(ui, "Server:", &mut self.server, false, fields_bottom - 64.0) {
                     connect = true;
                 }
                 if field(ui, "Password:", &mut self.pass, true, fields_bottom - 32.0) {
                     connect = true;
                 }
+                let check = Rect::from_min_size(
+                    Pos2::new(right - 150.0, fields_bottom + 2.0),
+                    Vec2::new(150.0, 20.0),
+                );
+                ui.scope_builder(egui::UiBuilder::new().max_rect(check), |ui| {
+                    let v = ui.visuals_mut();
+                    v.widgets.inactive.bg_stroke = outline;
+                    v.widgets.hovered.bg_stroke = outline;
+                    ui.checkbox(
+                        &mut self.remembered.remember,
+                        egui::RichText::new("Remember password").size(12.0),
+                    )
+                    .on_hover_text("Stored unencrypted on this computer, readable only by you");
+                });
                 let r = Rect::from_min_size(
                     Pos2::new(right - 150.0, bottom - 16.0 - 32.0),
                     Vec2::new(150.0, 32.0),
@@ -227,6 +249,7 @@ impl Splash {
                     choice = Some(Choice::Connect {
                         server: self.server.trim().to_string(),
                         pass: self.pass.clone(),
+                        remember: self.remembered.remember,
                     });
                 }
             });

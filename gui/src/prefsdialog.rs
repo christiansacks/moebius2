@@ -143,6 +143,18 @@ impl PrefsDialog {
                                 });
                         });
                         ui.checkbox(&mut d.use_backup, "Save Hourly Timestamped Backups");
+                        ui.add_enabled_ui(d.use_backup, |ui| {
+                            ui.indent("backup_sessions", |ui| {
+                                ui.checkbox(
+                                    &mut d.backup_sessions,
+                                    "Also Back Up Shared Sessions I Am Connected To",
+                                )
+                                .on_hover_text(
+                                    "Keeps your own copy of a collaboration server's canvas \
+                                     (an animation is saved as .mob)",
+                                );
+                            });
+                        });
                         if ui.button("Choose Backup Folder…").clicked() {
                             let start = if d.backup_folder.is_empty() {
                                 std::env::var("HOME").unwrap_or_default()
