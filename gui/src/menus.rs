@@ -1380,6 +1380,9 @@ fn native_about() {}
 fn scroll_menu(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     const EDGE: f32 = 20.0;
     let max_h = (ui.ctx().content_rect().bottom() - ui.max_rect().top() - 8.0).max(100.0);
+    // The popup only offers the menu the height it had measured last time; say how tall it may
+    // really be, or a long menu scrolls in a window with plenty of room.
+    ui.set_max_height(max_h);
     // A solid (non-floating) bar takes its own strip, so it no longer covers the shortcut text.
     ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
     // Never wrap labels: the menu grows to fit them plus the bar instead.

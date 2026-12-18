@@ -155,6 +155,8 @@ pub(crate) enum Dialog {
     },
     ConfirmFill,
     Message(String),
+    /// A lost or failed connection, with Retry and Cancel (as in 1.x).
+    Retry(String),
 }
 
 struct App {
@@ -200,6 +202,10 @@ struct App {
     session: Option<Session>,
     /// Server and password to remember once the server has accepted them.
     remember_pass: Option<(String, String)>,
+    /// The server and password of the last connection attempt, for Retry.
+    last_connect: Option<(String, String)>,
+    /// The server refused the password: the disconnect that follows needs no Retry prompt.
+    refused: bool,
     chat_input: String,
     chat_log: Vec<(String, String, String)>,
     start: Instant,
@@ -536,6 +542,8 @@ impl App {
             open_in_new: false,
             session: None,
             remember_pass: None,
+            last_connect: None,
+            refused: false,
             chat_input: String::new(),
             chat_log: Vec::new(),
             start: Instant::now(),
@@ -646,6 +654,8 @@ impl App {
         if remember == Some(false) {
             passwords::forget(server);
         }
+        self.last_connect = Some((server.to_string(), pass.to_string()));
+        self.refused = false;
         let (n, g) = (self.prefs.nick.clone(), self.prefs.group.clone());
         match Session::connect(&mut self.ed, server, &n, &g, pass) {
             Ok(session) => {
@@ -654,7 +664,7 @@ impl App {
                 self.remember_pass =
                     (remember == Some(true)).then(|| (server.to_string(), pass.to_string()));
             }
-            Err(e) => self.dialog = Dialog::Message(format!("Could not connect to {server}: {e}")),
+            Err(e) => self.dialog = Dialog::Retry(format!("Could not connect to {server}: {e}")),
         }
     }
 
@@ -736,6 +746,8 @@ impl App {
                     if let Some((server, _)) = self.remember_pass.take() {
                         passwords::forget(&server);
                     }
+                    self.refused = true;
+                    self.dialog = Dialog::Message("Incorrect password!".into());
                 }
                 "doc.connected" => {
                     if let Some((server, pass)) = self.remember_pass.take() {
@@ -746,11 +758,18 @@ impl App {
                 }
                 "doc.disconnected" => {
                     self.chat_log
-                        .push((String::new(), String::new(), "Disconnected".into()))
+                        .push((String::new(), String::new(), "Disconnected".into()));
+                    // a refused password already has its own message; retrying would not help
+                    if self.session.is_some()
+                        && !self.refused
+                        && matches!(self.dialog, Dialog::None)
+                    {
+                        self.dialog =
+                            Dialog::Retry("You were disconnected from the server.".into());
+                    }
                 }
-                "doc.unable_to_connect" => {
-                    self.dialog = Dialog::Message("Unable to connect to the server.".into())
-                }
+                // (a failed connection attempt gets its Retry dialog from `connect`)
+                "doc.unable_to_connect" => {}
                 _ => {}
             }
         }
@@ -1998,6 +2017,42 @@ impl App {
                     },
                 ) {
                     close = true;
+                }
+            }
+            Dialog::Retry(text) => {
+                let mut retry = false;
+                if popup::show(
+                    ctx,
+                    "retry",
+                    "Connect to Server",
+                    Vec2::new(380.0, 110.0),
+                    false,
+                    true,
+                    |ui| {
+                        ui.label(text.as_str());
+                        ui.label("Retrying loads the server's current canvas.");
+                        ui.horizontal(|ui| {
+                            if ui.button("Retry").clicked() {
+                                retry = true;
+                            }
+                            if ui.button("Cancel").clicked() {
+                                close = true;
+                            }
+                        });
+                        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                            close = true;
+                        }
+                    },
+                ) {
+                    close = true;
+                }
+                if retry {
+                    close = true;
+                    action = Some(Box::new(|a| {
+                        if let Some((s, p)) = a.last_connect.clone() {
+                            a.connect(&s, &p, None);
+                        }
+                    }));
                 }
             }
             Dialog::Message(text) => {

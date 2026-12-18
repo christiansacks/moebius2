@@ -1,6 +1,20 @@
 [0m
                  [1mChangelog[0m
 
+       Ver. 2.0.0-rc.3 2026-12-18
+
+ [1mFeature: [0mRetry / Cancel dialog when the
+   connection to a server is lost or
+   cannot be made, as in 1.x
+
+ [1mFix: [0mA wrong server password now says
+   Incorrect password!
+
+ [1mFix: [0mMenus no longer scroll when the
+   window has plenty of room
+
+                    	 
+
        Ver. 2.0.0-rc.2 2026-12-17
 
  [1mFeature: [0mLayers panel notes that layers are
@@ -712,4 +726,4 @@
    keyboard additions
 
 
-SAUCE00Changelog                          MeaTLoTioN          grAvY               20261217ÌA  ,       IBM VGA               
+SAUCE00Changelog                          MeaTLoTioN          grAvY               20261218?C  , ÿ     IBM VGA               

@@ -2,6 +2,15 @@
 
 Versions are shared by every crate in the workspace.
 
+## 2.0.0-rc.3 (2026-12-18)
+
+- **Added:** when the connection to a collaboration server is lost, or a connection attempt fails,
+  a dialog offers Retry or Cancel (as in 1.x). Retry reconnects with the same server and password
+  and loads the server's current canvas.
+- **Fixed:** a wrong server password now says "Incorrect password!"; it was silent before.
+- **Fixed:** long menus scrolled in a window with plenty of room (for instance Edit stopped at
+  about 40% of the window height); a menu now only scrolls when the window is too short for it.
+
 ## 2.0.0-rc.2 (2026-12-17)
 
 - **Changed:** while connected to a collaboration server, the Layers panel says that layers are
