@@ -10,6 +10,8 @@ Versions are shared by every crate in the workspace.
 - **Fixed:** a wrong server password now says "Incorrect password!"; it was silent before.
 - **Fixed:** long menus scrolled in a window with plenty of room (for instance Edit stopped at
   about 40% of the window height); a menu now only scrolls when the window is too short for it.
+- **Fixed:** Font → Choose Font… and Ctrl+Shift+T opened the TDF font picker for a moment and
+  closed it again unless the Font tool was already active; they now switch to the Font tool first.
 
 ## 2.0.0-rc.2 (2026-12-17)
 

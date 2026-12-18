@@ -869,7 +869,12 @@ impl App {
                 self.ed.doc.extended_colors = Some(v);
             }
             XtermBase16 => self.ed.doc.xterm_base16 = !self.ed.doc.xterm_base16,
-            ChooseFont => self.picker.open = true,
+            ChooseFont => {
+                // The picker only lives while the Font tool is active (main.rs closes it
+                // otherwise), so a menu or shortcut request has to switch to that tool first.
+                self.ed.start_tool(moebius2_editor::Tool::Font);
+                self.picker.open = true;
+            }
             ToggleStatus => self.show_status = !self.show_status,
             ToggleToolbar => self.show_toolbar = !self.show_toolbar,
             TogglePreview => self.show_preview = !self.show_preview,

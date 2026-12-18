@@ -13,6 +13,10 @@
  [1mFix: [0mMenus no longer scroll when the
    window has plenty of room
 
+ [1mFix: [0mFont > Choose Font and Ctrl+Shift+T
+   no longer close the font picker
+   straight away
+
                     	 
 
        Ver. 2.0.0-rc.2 2026-12-17
@@ -726,4 +730,4 @@
    keyboard additions
 
 
-SAUCE00Changelog                          MeaTLoTioN          grAvY               20261218?C  , Ø     IBM VGA               
+SAUCE00Changelog                          MeaTLoTioN          grAvY               20261218ªC  , Ü     IBM VGA               
