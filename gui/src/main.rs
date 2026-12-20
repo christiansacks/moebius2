@@ -728,9 +728,28 @@ impl App {
                 _ => String::new(),
             };
             match note.name.as_str() {
-                "chat.chat" => {
-                    self.chat_log
-                        .push((text(4), format!("{} <{}>", text(1), text(2)), text(3)))
+                "chat.chat" => self.chat_log.push((
+                    chat_time(note.args.get(4)),
+                    format!("{} <{}>", text(1), text(2)),
+                    text(3),
+                )),
+                // On joining: the server's recent chat, then the first line of the file's comments
+                // (the 1.x welcome message).
+                "chat.welcome" => {
+                    if let Some(Value::Arr(history)) = note.args.get(1) {
+                        for h in history {
+                            let field = |k: &str| h.get(k).and_then(Value::as_str).unwrap_or("");
+                            self.chat_log.push((
+                                chat_time(h.get("time")),
+                                format!("{} <{}>", field("nick"), field("group")),
+                                field("text").to_string(),
+                            ));
+                        }
+                    }
+                    if let Some(line) = text(0).lines().next().filter(|l| !l.is_empty()) {
+                        self.chat_log
+                            .push((String::new(), String::new(), line.to_string()));
+                    }
                 }
                 "chat.join" => self.chat_log.push((
                     String::new(),
@@ -2197,6 +2216,20 @@ impl eframe::App for App {
     }
 }
 
+/// The local time of day to show in front of a chat line. The server stamps its history with its
+/// clock (epoch milliseconds); a live line carries none, or only the client's own run time, so it
+/// gets the time it arrived.
+fn chat_time(sent: Option<&Value>) -> String {
+    let when = match sent {
+        Some(Value::Num(ms)) if *ms > 1.0e11 => chrono::DateTime::from_timestamp_millis(*ms as i64)
+            .map(|d| d.with_timezone(&chrono::Local)),
+        _ => None,
+    };
+    when.unwrap_or_else(chrono::Local::now)
+        .format("%H:%M")
+        .to_string()
+}
+
 enum Start {
     New,
     Open,
@@ -2296,4 +2329,23 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )
+}
+
+#[cfg(test)]
+mod chat_time_tests {
+    use super::*;
+
+    fn is_clock(s: &str) -> bool {
+        let b = s.as_bytes();
+        b.len() == 5 && b[2] == b':' && [0, 1, 3, 4].iter().all(|&i| b[i].is_ascii_digit())
+    }
+
+    #[test]
+    fn every_kind_of_stamp_shows_as_a_time_of_day() {
+        // history from the server (epoch milliseconds), a live line with no time, and a
+        // line carrying only the client's own run time
+        assert!(is_clock(&chat_time(Some(&Value::Num(1.7e12)))));
+        assert!(is_clock(&chat_time(None)));
+        assert!(is_clock(&chat_time(Some(&Value::Num(60780.0)))));
+    }
 }

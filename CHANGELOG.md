@@ -2,6 +2,33 @@
 
 Versions are shared by every crate in the workspace.
 
+## 2.0.0 (2026-12-20)
+
+Moebius² 2.0.0 is the native Moebius²: the editor, the collaboration client and server and the
+command-line converter are written in Rust, replacing the Electron application (1.6.1). It reads and
+writes the same file formats, has the same tools and key bindings, and speaks the same collaboration
+protocol, so it works with 1.x clients and servers.
+
+- **Changed:** no Electron or Node.js: one small program per platform, for Linux (x86-64 and arm64),
+  Windows (64-bit and 32-bit) and macOS (universal). The executables are `moebius2` (the editor),
+  `moebius2-server` and `moebius2-cli`.
+- **Added:** a "New Version Available" button on the start screen, with Release and Beta update channels.
+- **Added:** Interface Scale in Preferences; Save As, export and folder dialogs that look like native file
+  dialogs, with a places sidebar, a breadcrumb path and New Folder; Discord Rich Presence.
+- **Added:** Remember password for collaboration servers, a Retry/Cancel dialog when a server
+  connection is lost, and a choice of whether the hourly backup also keeps your copy of a shared session.
+- **Added:** the chat shows the time of day in front of every line (it used to show a counter on your
+  own lines), the server's recent chat when you join, and the first line of the file's comments as
+  a welcome message.
+- **Fixed:** copy and paste use the system clipboard; a file that cannot be opened no longer crashes the
+  editor; animation sessions are backed up as `.mob` with every frame; dialogs no longer open behind the
+  main window on Windows and macOS; long menus scroll only when the window is too short; Font >
+  Choose Font and Ctrl+Shift+T keep the font picker open; a wrong server password says so.
+- **Changed:** while connected, the Layers panel says that layers are local to you and that
+  everyone else sees the combined canvas.
+
+The release candidates 2.0.0-rc.1 to rc.3 and betas 2.0.0-beta.1 to beta.6 below list the changes in detail.
+
 ## 2.0.0-rc.3 (2026-12-18)
 
 - **Added:** when the connection to a collaboration server is lost, or a connection attempt fails,

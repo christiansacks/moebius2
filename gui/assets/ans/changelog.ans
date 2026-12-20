@@ -1,6 +1,21 @@
 [0m
                  [1mChangelog[0m
 
+       Ver. 2.0.0 2026-12-20
+
+ [1mFeature: [0mThe native Moebiusý, written in Rust,
+   replaces the Electron app. Same
+   files, tools, keys and protocol
+
+ [1mFeature: [0mChat shows the time of day, the
+   server's recent chat when you join,
+   and the file's welcome message
+
+ [1mFix: [0mMany fixes since 1.6.1: see the
+   full changelog on GitHub
+
+                    	 
+
        Ver. 2.0.0-rc.3 2026-12-18
 
  [1mFeature: [0mRetry / Cancel dialog when the
@@ -730,4 +745,4 @@
    keyboard additions
 
 
-SAUCE00Changelog                          MeaTLoTioN          grAvY               20261218ªC  , Ü     IBM VGA               
+SAUCE00Changelog                          MeaTLoTioN          grAvY               202612207E  , ë     IBM VGA               
