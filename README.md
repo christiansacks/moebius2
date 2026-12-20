@@ -5,6 +5,8 @@ Moebius² is the modern realisation of an ANSI Editor, with true colour support;
 
 Moebius² 2.x is a native rewrite of the Electron-based Moebius² 1.x: one small executable, no bundled browser. It reads and writes the same files and speaks the same collaboration protocol, so 1.x clients and servers keep working alongside it.
 
+Looking for the Electron version? Moebius² 1.x is kept, unmaintained, at [christiansacks/moebius](https://github.com/christiansacks/moebius) (its last release is 1.6.1).
+
 ## Download packages
 Packaged binaries are available through GitHub [Releases](https://github.com/christiansacks/moebius2/releases): Linux (x86-64 and arm64), Windows (64-bit and 32-bit) and macOS (Apple Silicon and Intel).
 
