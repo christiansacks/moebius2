@@ -1,6 +1,17 @@
 [0m
                  [1mChangelog[0m
 
+       Ver. 2.0.1 2026-12-20
+
+ [1mFix: [0mHelp menu links (source code, raise
+   an issue, how to start a server) now
+   open the Moebiusý 2.x repository
+
+ [1mFeature: [0mHelp > Chat on Matrix opens the
+   Moebiusý room #moebius:erb.pw
+
+                    	 
+
        Ver. 2.0.0 2026-12-20
 
  [1mFeature: [0mThe native Moebiusý, written in Rust,
@@ -745,4 +756,4 @@
    keyboard additions
 
 
-SAUCE00Changelog                          MeaTLoTioN          grAvY               202612207E  , ë     IBM VGA               
+SAUCE00Changelog                          MeaTLoTioN          grAvY               20261220MF  , ö     IBM VGA               

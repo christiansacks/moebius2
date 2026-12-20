@@ -7,6 +7,8 @@ Moebius² 2.x is a native rewrite of the Electron-based Moebius² 1.x: one small
 
 Looking for the Electron version? Moebius² 1.x is kept, unmaintained, at [christiansacks/moebius](https://github.com/christiansacks/moebius) (its last release is 1.6.1).
 
+Questions, help and announcements: join the Moebius² room on Matrix, [#moebius:erb.pw](https://matrix.to/#/#moebius:erb.pw). Bugs and feature requests go on the [issue tracker](https://github.com/christiansacks/moebius2/issues).
+
 ## Download packages
 Packaged binaries are available through GitHub [Releases](https://github.com/christiansacks/moebius2/releases): Linux (x86-64 and arm64), Windows (64-bit and 32-bit) and macOS (Apple Silicon and Intel).
 
@@ -79,6 +81,7 @@ Copyright 2022 Andy Herbert and 2026 Christian Sacks
 Licensed under the [Apache License, version 2.0](LICENSE)
 
 ## Links
+* Chat (Matrix): [#moebius:erb.pw](https://matrix.to/#/#moebius:erb.pw)
 * Moebius homepage: [https://blocktronics.github.io/moebius/](https://blocktronics.github.io/moebius/)
 * SAUCE: [http://www.acid.org/info/sauce/sauce.htm](http://www.acid.org/info/sauce/sauce.htm)
 * How-to's

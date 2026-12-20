@@ -2,6 +2,12 @@
 
 Versions are shared by every crate in the workspace.
 
+## 2.0.1 (2026-12-20)
+
+- **Fixed:** the Help menu's Source Code, Raise an Issue and How to Start a Server pointed at the old
+  1.x repository, which is archived; they now open the Moebius² 2.x repository.
+- **Added:** Help > Chat on Matrix opens the Moebius² room, `#moebius:erb.pw`.
+
 ## 2.0.0 (2026-12-20)
 
 Moebius² 2.0.0 is the native Moebius²: the editor, the collaboration client and server and the

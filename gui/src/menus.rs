@@ -1342,7 +1342,7 @@ impl App {
                 self.item(
                     ui,
                     "How to Start a Server",
-                    Url("https://github.com/christiansacks/moebius/blob/master/README.md#moebius-server"),
+                    Url("https://github.com/christiansacks/moebius2/blob/main/README.md#moebius-server"),
                 );
                 ui.separator();
                 self.item(ui, "Cheatsheet", Art(ArtId::Cheatsheet));
@@ -1352,8 +1352,9 @@ impl App {
                 ui.separator();
                 self.item(ui, "ANSI Art Tutorials at 16Colors", Url("https://16colo.rs/tags/content/tutorial"));
                 self.item(ui, "Moebius Homepage", Url("https://blocktronics.github.io/moebius/"));
-                self.item(ui, "Source Code at GitHub", Url("https://github.com/christiansacks/moebius"));
-                self.item(ui, "Raise an Issue at GitHub", Url("https://github.com/christiansacks/moebius/issues"));
+                self.item(ui, "Source Code at GitHub", Url("https://github.com/christiansacks/moebius2"));
+                self.item(ui, "Raise an Issue at GitHub", Url("https://github.com/christiansacks/moebius2/issues"));
+                self.item(ui, "Chat on Matrix", Url("https://matrix.to/#/#moebius:erb.pw"));
                 ui.separator();
                 self.item(ui, "Changelog", Art(ArtId::Changelog));
                 ui.separator();

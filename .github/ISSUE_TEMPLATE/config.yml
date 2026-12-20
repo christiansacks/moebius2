@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Chat on Matrix
+    url: https://matrix.to/#/#moebius:erb.pw
+    about: Questions, help and announcements. Bugs and feature requests go here as issues.
