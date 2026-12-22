@@ -68,7 +68,7 @@ Contributor notes, the crate layout and how the port is tested against the origi
 
 ## Acknowledgements
 * Moebius was created by Andy Herbert; Moebius² continues it.
-* Uses modified Google's Material Icons. https://material.io/icons/
+* Uses modified Google's Material Icons. https://fonts.google.com/icons
 * Contains ANSI art by Alpha King (Blocktronics), Filth (Blocktronics) and burps (FUEL)
 * Included fonts:
   * Topaz originally appeared in Amiga Workbench, courtesy of Commodore Int.
