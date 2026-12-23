@@ -116,3 +116,23 @@ fn utf8_and_flat_colour_options() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn converts_odd_width_xbin() {
+    let dir = out_dir("odd-xbin");
+    let input = dir.join("in.xb");
+    let output = dir.join("out.xb");
+    let file = b"XBIN\x1a\x03\x00\x01\x00\x10\x00A\x07B\x17C\x27";
+    std::fs::write(&input, file).unwrap();
+    run(&["convert", input.to_str().unwrap(), output.to_str().unwrap()]).unwrap();
+    let doc = libtextmode::xbin::parse(&std::fs::read(&output).unwrap()).unwrap();
+    assert_eq!((doc.columns, doc.rows), (3, 1));
+    assert_eq!(doc.data, libtextmode::xbin::parse(file).unwrap().data);
+    let bin = dir.join("out.bin");
+    assert!(
+        run(&["convert", input.to_str().unwrap(), bin.to_str().unwrap()])
+            .unwrap_err()
+            .contains("odd number of columns")
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

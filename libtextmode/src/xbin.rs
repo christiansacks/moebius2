@@ -128,7 +128,7 @@ pub fn parse(bytes: &[u8]) -> Result<Document, FormatError> {
 }
 
 pub fn encode(doc: &Document, options: &EncodeOptions) -> Result<Vec<u8>, FormatError> {
-    let cells = binary_text::encode_cells(doc)?;
+    let cells = binary_text::encode_cells(doc);
     let mut flags = 1u8; // the legacy writer always stores a palette
     let mut out: Vec<u8> = vec![
         88,
