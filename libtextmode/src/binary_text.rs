@@ -19,22 +19,22 @@ pub fn parse(bytes: &[u8]) -> Result<Document, FormatError> {
     Ok(base_document(sauce, columns, rows, data))
 }
 
-pub(crate) fn encode_cells(doc: &Document) -> Result<Vec<u8>, FormatError> {
-    if !doc.columns.is_multiple_of(2) {
-        return Err(FormatError(
-            "Cannot save in Binary Text format with an odd number of columns.".into(),
-        ));
-    }
+pub(crate) fn encode_cells(doc: &Document) -> Vec<u8> {
     let mut out = Vec::with_capacity(doc.data.len() * 2);
     for b in &doc.data {
         out.push(b.code);
         out.push((doc.c64_background.unwrap_or(b.bg) << 4).wrapping_add(b.fg));
     }
-    Ok(out)
+    out
 }
 
 pub fn encode(doc: &Document, options: &EncodeOptions) -> Result<Vec<u8>, FormatError> {
-    let bytes = encode_cells(doc)?;
+    if !doc.columns.is_multiple_of(2) {
+        return Err(FormatError(
+            "Cannot save in Binary Text format with an odd number of columns.".into(),
+        ));
+    }
+    let bytes = encode_cells(doc);
     if options.save_without_sauce {
         return Ok(bytes);
     }
