@@ -176,12 +176,15 @@ fn extract_to_private_dir(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
         .get_or_init(|| {
             // `create` fails if anything (a folder, a file, a symlink) already has the name, so
             // the folder we end up with was made by us, with owner-only permissions.
-            let mut builder = std::fs::DirBuilder::new();
             #[cfg(unix)]
-            {
+            let builder = {
                 use std::os::unix::fs::DirBuilderExt;
-                builder.mode(0o700);
-            }
+                let mut b = std::fs::DirBuilder::new();
+                b.mode(0o700);
+                b
+            };
+            #[cfg(not(unix))]
+            let builder = std::fs::DirBuilder::new();
             let base = std::env::temp_dir();
             let stamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
