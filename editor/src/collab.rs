@@ -47,6 +47,8 @@ pub const STATUS_IDLE: i64 = 1;
 pub const STATUS_AWAY: i64 = 2;
 
 const IDLE_AFTER_MS: u64 = 60 * 1000;
+/// Largest canvas accepted from a server (the server's own limit): 16M cells.
+const MAX_WIRE_CELLS: usize = 1 << 24;
 const AWAY_AFTER_IDLE_MS: u64 = 4 * 60 * 1000;
 
 /// Something the interface should react to: a chat panel update (`chat.*`) or a document
@@ -284,6 +286,9 @@ fn background_layer(data: Vec<Block>) -> Layer {
 fn doc_from_wire(v: &Value) -> Option<Document> {
     let columns = v.get("columns")?.as_f64()? as usize;
     let rows = v.get("rows")?.as_f64()? as usize;
+    if columns == 0 || rows == 0 || columns.checked_mul(rows)? > MAX_WIRE_CELLS {
+        return None;
+    }
     let mut doc = Document::new(columns, rows);
     doc.title = str_of(v.get("title"));
     doc.author = str_of(v.get("author"));
@@ -948,6 +953,13 @@ impl Editor {
             action::CHANGE_FONT => self.remote_change_font(uid, data),
             action::SET_CANVAS_SIZE => {
                 let (columns, rows) = (int_of(data.get("columns")), int_of(data.get("rows")));
+                // same bounds the server enforces; a hostile server must not crash the editor
+                if !(1..=65535).contains(&columns)
+                    || !(1..=65535).contains(&rows)
+                    || columns * rows > MAX_WIRE_CELLS as i64
+                {
+                    return;
+                }
                 self.reset_undos();
                 self.pending_renders += 1;
                 libtextmode::edit::resize_canvas(

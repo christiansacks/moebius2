@@ -17,6 +17,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const MAX_MESSAGE: usize = 16 * 1024 * 1024;
+/// How long a connection may stay silent before it has joined.
+const PRE_JOIN_TIMEOUT: Duration = Duration::from_secs(30);
 const AUTOSAVE: Duration = Duration::from_secs(30);
 const BACKUP: Duration = Duration::from_secs(60 * 60);
 
@@ -240,7 +242,9 @@ fn serve_connection(shared: Arc<Shared>, stream: TcpStream) {
     {
         return;
     }
-    let _ = stream.set_read_timeout(None);
+    // Until a connection has joined it may sit idle for only a short while, so silent sockets
+    // cannot pile up threads and buffers; the limit is lifted once the join is accepted.
+    let _ = stream.set_read_timeout(Some(PRE_JOIN_TIMEOUT));
     let writer: Writer = Arc::new(Mutex::new(stream));
     let mut reader = ws::Reader::new(buffered, MAX_MESSAGE);
     let mut id: Option<usize> = None;
@@ -252,6 +256,9 @@ fn serve_connection(shared: Arc<Shared>, stream: TcpStream) {
                 if let Some(new_id) = reply.joined {
                     id = Some(new_id);
                     rt.writers.insert(new_id, writer.clone());
+                    if let Ok(s) = writer.lock() {
+                        let _ = s.set_read_timeout(None);
+                    }
                 }
                 dispatch(&rt, &writer, reply.out);
                 for l in rt.joint.take_logs() {

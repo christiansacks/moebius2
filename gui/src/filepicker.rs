@@ -160,6 +160,66 @@ pub(crate) fn home() -> PathBuf {
         .map_or_else(|| PathBuf::from("."), PathBuf::from)
 }
 
+/// Write one file taken from a zip so it can be opened. The folder is private to this user and
+/// process (not a fixed, shared name in the temp folder, where another local user could plant a
+/// symlink), and the name from the archive must be a single plain file name.
+fn extract_to_private_dir(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    if name.is_empty()
+        || name.starts_with('.')
+        || name.contains(['/', '\\', ':', '\0'])
+        || Path::new(name).components().count() != 1
+    {
+        return Err(format!("refusing to extract {name:?}"));
+    }
+    static DIR: std::sync::OnceLock<Result<PathBuf, String>> = std::sync::OnceLock::new();
+    let dir = DIR
+        .get_or_init(|| {
+            // `create` fails if anything (a folder, a file, a symlink) already has the name, so
+            // the folder we end up with was made by us, with owner-only permissions.
+            let mut builder = std::fs::DirBuilder::new();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                builder.mode(0o700);
+            }
+            let base = std::env::temp_dir();
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.subsec_nanos());
+            let mut last = String::new();
+            for n in 0..64u32 {
+                let d = base.join(format!(
+                    "moebius_extract_{}_{:08x}",
+                    std::process::id(),
+                    stamp.wrapping_add(n.wrapping_mul(0x9E37_79B9))
+                ));
+                match builder.create(&d) {
+                    Ok(()) => return Ok(d),
+                    Err(e) => last = e.to_string(),
+                }
+            }
+            Err(format!("could not make a temporary folder: {last}"))
+        })
+        .clone()?;
+    let target = dir.join(name);
+    // never write through a link left in the folder
+    if std::fs::symlink_metadata(&target).is_ok() {
+        std::fs::remove_file(&target).map_err(|e| e.to_string())?;
+    }
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    use std::io::Write;
+    opts.open(&target)
+        .and_then(|mut f| f.write_all(bytes))
+        .map_err(|e| e.to_string())?;
+    Ok(target)
+}
+
 fn fetch(url: &str) -> Result<Vec<u8>, String> {
     let mut resp = ureq::get(url).call().map_err(|e| e.to_string())?;
     resp.body_mut()
@@ -664,15 +724,8 @@ impl FilePicker {
                     self.enter_zip_subdir(s);
                 } else {
                     let bytes = archive.read(&format!("{subdir}{}", entry.name));
-                    let dir = std::env::temp_dir().join("moebius_extract");
-                    let target = dir.join(&entry.name);
-                    let written = bytes.and_then(|b| {
-                        std::fs::create_dir_all(&dir)
-                            .and_then(|()| std::fs::write(&target, b))
-                            .map_err(|e| e.to_string())
-                    });
-                    match written {
-                        Ok(()) => {
+                    match bytes.and_then(|b| extract_to_private_dir(&entry.name, &b)) {
+                        Ok(target) => {
                             return Some(Outcome::Open {
                                 path: target,
                                 columns: self.columns(),

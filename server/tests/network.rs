@@ -234,6 +234,15 @@ fn password_is_enforced_for_named_users_only() {
     let mut guest = Client::connect(srv.addr, "/art.ans");
     guest.send(0, "{}");
     guest.expect(0.0);
+    ok.expect(2.0); // the guest's arrival is announced
+                    // A guest joined without the password, so it may watch but not change anything.
+    guest.send(9, r#"{"x":0,"y":0,"block":{"code":66,"fg":1,"bg":1}}"#);
+    guest.send(10, r#"{"id":2,"nick":"eve","text":"hi"}"#);
+    guest.send(16, r#"{"columns":10,"rows":10}"#);
+    assert!(
+        ok.quiet(),
+        "a guest must not be able to draw, chat or resize"
+    );
 }
 
 #[test]

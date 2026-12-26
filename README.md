@@ -54,7 +54,7 @@ The following parameters can be set:
 * `--backup_dir=dir` where the hourly backups go
 * `--quiet=true/false` suppress console output after the server has been started
 
-Run `moebius2-server --help` for the full list. The Discord webhook mirror and built-in TLS from the 1.x server are not supported; use a reverse proxy for TLS.
+Run `moebius2-server --help` for the full list. The Discord webhook mirror and built-in TLS from the 1.x server are not supported; use a reverse proxy for TLS. A reverse proxy (nginx, Caddy, HAProxy) is also the place to limit the number of connections per address if the server is open to the internet.
 
 ## Command-line tool
 `moebius2-cli` converts between ANSI, BIN, XBin, Ctrl-A, `.mob` and PNG / APNG, and prints file information:

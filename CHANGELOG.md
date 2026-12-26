@@ -2,6 +2,25 @@
 
 Versions are shared by every crate in the workspace.
 
+## 2.0.2 (2026-12-26)
+
+Security and robustness fixes, reported by a reviewer and by a contributor; thank you.
+
+- **Fixed:** a server started with `--pass` let anyone who joined as a web viewer (a join without a
+  nick) skip the password and draw, chat, edit the SAUCE record or font and resize the canvas. Web
+  viewers are now read-only. The 1.x server has the same hole; 2.0.2 closes it.
+- **Fixed:** opening a file from inside a `.zip` (including 16colo.rs packs) wrote it to a fixed,
+  shared folder in the temp directory, where another user on the same machine could plant a symlink
+  to overwrite a file. Files are now extracted into a private folder, entry names containing path
+  separators are refused, and nothing is written through an existing link.
+- **Fixed:** XBin files can be saved with an odd number of columns (only Binary Text needs an even
+  width). Thanks to Maximiliano for the pull request.
+- **Fixed:** a server could crash the editor by announcing a huge canvas on connect or in a resize;
+  the editor now applies the same limits as the server (1-65535 per side, 16 million cells).
+- **Changed:** the server drops a connection that has not joined within 30 seconds. For public servers
+  a reverse proxy that limits connections is still recommended (see the README).
+- **Fixed:** the Acknowledgements page links the Material Icons library at `fonts.google.com/icons`.
+
 ## 2.0.1 (2026-12-20)
 
 - **Fixed:** the Help menu's Source Code, Raise an Issue and How to Start a Server pointed at the old

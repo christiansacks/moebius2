@@ -447,6 +447,11 @@ impl Joint {
         if matches!(ty, action::REFUSED | action::JOIN | action::LEAVE) {
             return reply;
         }
+        // Guests (web viewers, no nick) join without the password, so they may only watch:
+        // otherwise anyone could draw on a password-protected server by leaving out the nick.
+        if self.conns[id].user.nick.is_none() {
+            return reply;
+        }
         self.apply(id, ty, &data, &mut reply.out);
         reply
     }

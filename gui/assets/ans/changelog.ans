@@ -1,6 +1,22 @@
 [0m
                  [1mChangelog[0m
 
+       Ver. 2.0.2 2026-12-26
+
+ [1mFix: [0mPassword servers no longer let
+   web viewers draw, chat or resize
+
+ [1mFix: [0mFiles opened from a zip use a
+   private temporary folder
+
+ [1mFix: [0mOdd-width files can be saved
+   as XBin
+
+ [1mFix: [0mEditor survives a huge canvas
+   size sent by a server; idle
+   unjoined connections are dropped
+   after 30 seconds
+
        Ver. 2.0.1 2026-12-20
 
  [1mFix: [0mHelp menu links (source code, raise
@@ -756,4 +772,4 @@
    keyboard additions
 
 
-SAUCE00Changelog                          MeaTLoTioN          grAvY               20261220MF  , ö     IBM VGA               
+SAUCE00Changelog                          MeaTLoTioN          grAvY               20261226ÑG  ,      IBM VGA               
